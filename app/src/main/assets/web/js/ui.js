@@ -61,12 +61,14 @@ window.TCRich = window.TCRich || {};
     }, Math.max(2600, 4600 / speedFactor()));
   }
 
-  function showSpeechInstant(player, text) {
+  function showSpeechInstant(player, text, badgeOverride) {
     if (!player || !text) return;
     const ch = window.TCRich.getCharacterById(player.charId);
     const bubble = $('speechBubble');
     $('sbAvatar').src = ch.avatar;
-    $('sbName').textContent = player.name + ' (' + ch.title + ')';
+    $('sbName').textContent = badgeOverride
+      ? (player.name + '・' + badgeOverride)
+      : (player.name + ' (' + ch.title + ')');
     $('sbText').textContent = text;
     bubble.classList.remove('hidden');
   }
@@ -76,11 +78,11 @@ window.TCRich = window.TCRich || {};
   }
 
   // Speaks AND waits until speech truly finishes before continuing!
-  async function showSpeechAndWait(player, text) {
+  async function showSpeechAndWait(player, text, badgeOverride) {
     if (!player || !text) return;
     await waitIfPaused();
     const ch = window.TCRich.getCharacterById(player.charId);
-    showSpeechInstant(player, text);
+    showSpeechInstant(player, text, badgeOverride);
     await A.speakAndWait(text, ch.voice, speedFactor());
     await waitIfPaused();
     hideSpeechBubble();
@@ -1990,9 +1992,20 @@ window.TCRich = window.TCRich || {};
     broadcastIfHost();
     syncUI();
 
+    // Landlord collects rent -> celebrate with coins & deliver voiced trash talk!
+    const rentOwner = (res.ownerSpeech && res.ownerIndex != null && state.players[res.ownerIndex])
+      ? state.players[res.ownerIndex]
+      : null;
+    if (rentOwner && res.rentPaid > 0) {
+      R.spawnParticles('coins', rentOwner.pos);
+      R.addFloatingText('+' + E.formatMoney(res.rentPaid), rentOwner.pos, '#facc15');
+    }
+
     if (res.endTurnImmediately) {
       // Wait for character to FINISH SPEAKING completely before moving on!
-      if (res.speech) {
+      if (rentOwner && res.ownerSpeech) {
+        await showSpeechAndWait(rentOwner, res.ownerSpeech, '😈 地主收租垃圾話');
+      } else if (res.speech) {
         await showSpeechAndWait(player, res.speech);
       } else {
         await delay(Math.round(900 / speedFactor()));
@@ -2010,7 +2023,9 @@ window.TCRich = window.TCRich || {};
       }
     } else {
       // Waiting for action (Buy / Upgrade / Buyout / Redeem / Stock / Card Shop / MiniGame)
-      if (res.speech && E.isControlledByAI(player)) {
+      if (rentOwner && res.ownerSpeech) {
+        await showSpeechAndWait(rentOwner, res.ownerSpeech, '😈 地主收租垃圾話');
+      } else if (res.speech && E.isControlledByAI(player)) {
         await showSpeechAndWait(player, res.speech);
       }
       if (E.isControlledByAI(player)) {

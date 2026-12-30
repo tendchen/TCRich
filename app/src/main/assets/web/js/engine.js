@@ -1867,6 +1867,11 @@ window.TCRich = window.TCRich || {};
         tileIndex: tile.index
       };
       out.speech = getCharacterLine(player.charId, 'payRent');
+      out.ownerIndex = owner.index;
+      out.ownerSpeech = getCharacterLine(owner.charId, 'collectRent');
+      if (out.ownerSpeech) {
+        addLog(state, '😈 地主 ' + owner.name + '：「' + out.ownerSpeech + '」', '#facc15');
+      }
 
       const buyoutCost = Math.round(calcPropertyValue(tile) * 1.8);
       if (!isSimpleMode(state) && survived && tile.level < MAX_BUILDING_LEVEL && player.cash >= buyoutCost + 3000) {
