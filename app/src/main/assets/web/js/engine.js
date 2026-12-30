@@ -2,7 +2,7 @@ window.TCRich = window.TCRich || {};
 
 (function () {
   const MAX_CARDS = 8;
-  const SIMPLE_CARDS = ['remote_dice', 'build_card', 'shield', 'bomb', 'snatch_card'];
+  const SIMPLE_CARDS = ['turn_card', 'remote_dice', 'build_card', 'shield', 'bomb', 'snatch_card'];
 
   const PRESETS = {
     simple: {
@@ -168,93 +168,272 @@ window.TCRich = window.TCRich || {};
     return getRentBreakdown(state, tileIndex, payerPlayer).totalRent;
   }
 
-  // Lookahead preview of upcoming tiles & exact tolls for the next dice roll!
+  // ==================== GRAPH / FORK NAVIGATION HELPERS ====================
+  function getDirectionMeta(fromTile, toTile) {
+    if (!fromTile || !toTile) return { arrow: '➡️', label: '前進' };
+    const dx = toTile.x - fromTile.x;
+    const dy = toTile.y - fromTile.y;
+    if (Math.abs(dy) > Math.abs(dx)) {
+      return dy < 0 ? { arrow: '⬆️', label: '北上' } : { arrow: '⬇️', label: '南下' };
+    }
+    return dx >= 0 ? { arrow: '➡️', label: '往右' } : { arrow: '⬅️', label: '往左' };
+  }
+
+  function getRawNeighbors(state, tileIndex, dir) {
+    const total = state.tiles.length;
+    const t = state.tiles[tileIndex];
+    if (!t) return [];
+    const list = dir < 0 ? t.prev : t.next;
+    if (Array.isArray(list) && list.length > 0) return list.slice();
+    const fallback = dir < 0 ? (tileIndex - 1 + total) % total : (tileIndex + 1) % total;
+    return [fallback];
+  }
+
+  function getNextTileChoices(state, playerOrIndex, fromPosOverride, dirOverride, lastPosOverride) {
+    const p = typeof playerOrIndex === 'number' ? state.players[playerOrIndex] : playerOrIndex;
+    if (!state || !state.tiles || state.tiles.length === 0) return [];
+    const pos = fromPosOverride != null ? fromPosOverride : (p ? p.pos : 0);
+    const dir = dirOverride != null ? dirOverride : ((p && p.dir === -1) ? -1 : 1);
+    const lastPos = lastPosOverride !== undefined ? lastPosOverride : (p ? p.lastPos : null);
+    const curTile = state.tiles[pos];
+    if (!curTile) return [];
+
+    let candidates = getRawNeighbors(state, pos, dir);
+    if (candidates.length > 1 && lastPos != null) {
+      const filtered = candidates.filter(function (idx) { return idx !== lastPos; });
+      if (filtered.length > 0) candidates = filtered;
+    }
+
+    return candidates.map(function (nextIdx, i) {
+      const nt = state.tiles[nextIdx];
+      const dm = getDirectionMeta(curTile, nt);
+      const customLabel = (curTile.branchLabels && curTile.branchLabels[nextIdx])
+        ? curTile.branchLabels[nextIdx]
+        : (nt && nt.isBranch ? (nt.branchLabel || '岔路捷徑') : (i === 0 ? '環線主幹道' : '岔路支線'));
+
+      // Gather 3-tile preview along this branch
+      const previewTiles = [];
+      let walkCur = nextIdx;
+      let walkPrev = pos;
+      for (let k = 0; k < 3; k++) {
+        const wt = state.tiles[walkCur];
+        if (!wt) break;
+        previewTiles.push({ index: walkCur, name: wt.name, icon: wt.icon, type: wt.type });
+        const nxtList = getRawNeighbors(state, walkCur, dir).filter(function (x) { return x !== walkPrev; });
+        if (nxtList.length === 0) break;
+        walkPrev = walkCur;
+        walkCur = nxtList[0];
+      }
+
+      return {
+        tileIndex: nextIdx,
+        tile: nt,
+        isBranch: !!(nt && nt.isBranch),
+        label: customLabel,
+        dirArrow: dm.arrow,
+        dirLabel: dm.label,
+        previewTiles: previewTiles
+      };
+    });
+  }
+
+  function aiChooseForkBranch(state, playerIndex, choices) {
+    if (!choices || choices.length === 0) return null;
+    if (choices.length === 1) return choices[0];
+    const p = state.players[playerIndex];
+    const scored = choices.map(function (ch) {
+      let score = Math.random() * 14; // playful randomness so AI explores branches too
+      (ch.previewTiles || []).forEach(function (pt, idx) {
+        const t = state.tiles[pt.index];
+        if (!t) return;
+        const weight = 1 - idx * 0.2;
+        if (t.type === 'bank') score += 28 * weight;
+        else if (t.type === 'points' || t.type === 'minigame') score += 14 * weight;
+        else if (t.type === 'goto_jail' || t.type === 'tax') score -= 24 * weight;
+        else if (t.type === 'property') {
+          if (t.owner === null && p && p.cash >= t.price) score += 16 * weight;
+          else if (t.owner !== null && t.owner !== playerIndex && !t.mortgaged) {
+            score -= Math.min(45, calcRent(state, t.index, p) / 140) * weight;
+          }
+        }
+        if (t.landmine) score -= 50 * weight;
+      });
+      return { choice: ch, score: score };
+    });
+    scored.sort(function (a, b) { return b.score - a.score; });
+    return scored[0].choice;
+  }
+
+  // ==================== BANK SYSTEM (10% INTEREST + DEPOSIT / WITHDRAW) ====================
+  function applyBankInterest(state, playerIndex) {
+    const p = state.players[playerIndex];
+    if (!p || p.bankrupt) return { interest: 0, prevDeposit: 0, newDeposit: 0 };
+    const prev = Math.max(0, Math.round(p.bankDeposit || 0));
+    const interest = Math.round(prev * 0.10);
+    p.bankDeposit = prev + interest;
+    if (interest > 0) {
+      addLog(
+        state,
+        '🏦 ' + p.name + ' 經過銀行！領取存款 10% 利息 +' + formatMoney(interest) + '（目前存款 ' + formatMoney(p.bankDeposit) + '）！',
+        '#facc15'
+      );
+    } else {
+      addLog(state, '🏦 ' + p.name + ' 經過銀行（目前尚無存款，可存入現金下次領 10% 利息）！', '#38bdf8');
+    }
+    return { interest: interest, prevDeposit: prev, newDeposit: p.bankDeposit };
+  }
+
+  function bankDepositCash(state, playerIndex, amount) {
+    const p = state.players[playerIndex];
+    if (!p || p.bankrupt) return { ok: false, msg: '玩家無效' };
+    const amt = Math.min(Math.max(0, Math.floor(Number(amount) || 0)), Math.max(0, Math.floor(p.cash)));
+    if (amt <= 0) return { ok: false, msg: '可存現金不足！' };
+    p.cash -= amt;
+    p.bankDeposit = Math.round((p.bankDeposit || 0) + amt);
+    addLog(state, '🏦 ' + p.name + ' 存入銀行 ' + formatMoney(amt) + '（存款總計 ' + formatMoney(p.bankDeposit) + '）', '#4ade80');
+    return { ok: true, amount: amt, cash: p.cash, bankDeposit: p.bankDeposit };
+  }
+
+  function bankWithdrawCash(state, playerIndex, amount) {
+    const p = state.players[playerIndex];
+    if (!p || p.bankrupt) return { ok: false, msg: '玩家無效' };
+    const dep = Math.max(0, Math.floor(p.bankDeposit || 0));
+    const amt = Math.min(Math.max(0, Math.floor(Number(amount) || 0)), dep);
+    if (amt <= 0) return { ok: false, msg: '銀行存款不足！' };
+    p.bankDeposit = dep - amt;
+    p.cash += amt;
+    addLog(state, '🏦 ' + p.name + ' 從銀行提款 ' + formatMoney(amt) + '（剩餘存款 ' + formatMoney(p.bankDeposit) + '）', '#38bdf8');
+    return { ok: true, amount: amt, cash: p.cash, bankDeposit: p.bankDeposit };
+  }
+
+  function aiHandleBankVisit(state, playerIndex) {
+    const p = state.players[playerIndex];
+    if (!p || p.bankrupt) return { action: 'none', amount: 0 };
+    const dep = Math.round(p.bankDeposit || 0);
+    if (p.cash > 18000) {
+      const toDeposit = Math.floor((p.cash - 12000) / 1000) * 1000;
+      if (toDeposit >= 2000) {
+        bankDepositCash(state, playerIndex, toDeposit);
+        return { action: 'deposit', amount: toDeposit };
+      }
+    } else if (p.cash < 6500 && dep >= 1000) {
+      const need = Math.min(dep, Math.ceil((11000 - p.cash) / 1000) * 1000);
+      if (need > 0) {
+        bankWithdrawCash(state, playerIndex, need);
+        return { action: 'withdraw', amount: need };
+      }
+    }
+    return { action: 'none', amount: 0 };
+  }
+
+  // Lookahead preview of upcoming tiles & exact tolls respecting reverse direction & forks!
   function getUpcomingPathPreview(state, playerIndex, minSteps, maxSteps) {
     const p = state.players[playerIndex];
     if (!p || !state.tiles || state.tiles.length === 0) return [];
-    const total = state.tiles.length;
     const out = [];
     const freeRentGod = !!(p.god && p.god.id === 'wealth');
     const landlordGod = !!(p.god && p.god.id === 'landlord');
     const ch = window.TCRich.getCharacterById(p.charId);
+    const dir = p.dir === -1 ? -1 : 1;
+
+    let walkPos = p.pos;
+    let walkLast = p.lastPos;
 
     for (let s = 1; s <= maxSteps; s++) {
-      const idx = (p.pos + s) % total;
+      const choices = getNextTileChoices(state, p, walkPos, dir, walkLast);
+      if (choices.length === 0) break;
+      const picked = choices[0];
+      const idx = picked.tileIndex;
       const t = state.tiles[idx];
+      const nextChoices = getNextTileChoices(state, p, idx, dir, walkPos);
+      const isForkHere = nextChoices.length > 1;
+      walkLast = walkPos;
+      walkPos = idx;
+
       let toll = 0;
       let chainCount = 0;
       let actionHint = '';
-      let tone = 'neutral'; // danger, warn, good, own, neutral
+      let tollNote = '';
+      let risk = 'neutral'; // danger, warn, good, buy, own, neutral
 
       if (t.type === 'property') {
         if (t.owner === null) {
           const buyCost = Math.round(t.price * (ch.buyLandDiscount || 1.0));
-          actionHint = landlordGod ? '🏮免費搶地' : ('可買 ' + formatMoney(buyCost));
-          tone = 'good';
+          actionHint = landlordGod ? '🏮免費搶地' : ('買 ' + formatMoney(buyCost));
+          risk = 'buy';
         } else if (t.owner === p.index) {
-          actionHint = t.mortgaged ? '自家(抵押)' : (t.level < MAX_BUILDING_LEVEL ? ('自家可升' + (t.level + 1) + 'F') : '自家5F地王');
-          tone = 'own';
+          actionHint = t.mortgaged ? '自家(抵押)' : (t.level < MAX_BUILDING_LEVEL ? ('可升' + (t.level + 1) + 'F') : '自家5F地王');
+          risk = 'good';
         } else if (!t.mortgaged) {
           const bd = getRentBreakdown(state, idx, p);
           chainCount = bd.chainCount;
           if (p.shield) {
             toll = 0;
-            actionHint = '🛡️護盾免租';
-            tone = 'good';
+            tollNote = '🛡️護盾免租';
+            actionHint = tollNote;
+            risk = 'good';
           } else if (freeRentGod || (landlordGod && t.level < 5)) {
             toll = 0;
-            actionHint = '🧧神明免租';
-            tone = 'good';
+            tollNote = '🧧神明免租';
+            actionHint = tollNote;
+            risk = 'good';
           } else {
             toll = bd.totalRent;
             actionHint = (chainCount > 1 ? ('連鎖x' + chainCount + ' ') : '') + '付 ' + formatMoney(toll);
-            tone = 'danger';
+            risk = 'danger';
           }
         } else {
           actionHint = '抵押免費';
-          tone = 'neutral';
+          risk = 'neutral';
         }
+      } else if (t.type === 'bank') {
+        actionHint = '🏦領10%息/存提';
+        risk = 'good';
       } else if (t.type === 'points') {
         actionHint = '💎+' + (t.pointsReward || 25) + '點';
-        tone = 'good';
+        risk = 'good';
       } else if (t.type === 'minigame') {
-        actionHint = '🎮小遊戲賺點';
-        tone = 'good';
+        actionHint = '🎮小遊戲';
+        risk = 'good';
       } else if (t.type === 'goto_jail') {
         actionHint = '🚨進看守所';
-        tone = 'danger';
+        risk = 'danger';
       } else if (t.type === 'tax') {
         toll = ch.taxExempt ? 0 : (state.settings.taxAmount || 3500);
         actionHint = ch.taxExempt ? '⚖️免稅' : ('💸繳稅 ' + formatMoney(toll));
-        tone = ch.taxExempt ? 'good' : 'danger';
+        risk = ch.taxExempt ? 'good' : 'danger';
       } else if (t.type === 'start') {
         actionHint = '🏛️紅包+點數';
-        tone = 'good';
+        risk = 'good';
       } else if (t.type === 'card_shop') {
         actionHint = '🛒買車/買卡';
-        tone = 'good';
+        risk = 'good';
       } else if (t.type === 'stock') {
         actionHint = '📈開盤紅利';
-        tone = 'good';
+        risk = 'good';
       } else if (t.type === 'hospital') {
         actionHint = '🏥免費健檢';
-        tone = 'neutral';
+        risk = 'neutral';
       } else if (t.type === 'chance') {
         actionHint = '❓抽機會卡';
-        tone = 'warn';
+        risk = 'warn';
       } else if (t.type === 'fate') {
         actionHint = '⚡抽命運卡';
-        tone = 'warn';
+        risk = 'warn';
       } else {
         actionHint = t.subtitle || '';
       }
 
+      if (isForkHere) {
+        actionHint = '🔀岔路・' + actionHint;
+      }
+
       if (t.landmine) {
         actionHint = '💥地雷!住院';
-        tone = 'danger';
+        risk = 'danger';
       } else if (t.roadblock) {
         actionHint = '🚧路障強制停';
-        tone = 'warn';
+        risk = 'warn';
       }
 
       const bg = Array.isArray(state.boardGods)
@@ -268,12 +447,19 @@ window.TCRich = window.TCRich || {};
       out.push({
         step: s,
         inRange: s >= minSteps && s <= maxSteps,
+        reachable: s >= minSteps && s <= maxSteps,
         tileIndex: idx,
+        tileName: t.name,
         tile: t,
         toll: toll,
+        tollNote: tollNote,
         chainCount: chainCount,
+        hasLandmine: !!t.landmine,
+        isFork: isForkHere,
+        effectText: actionHint,
         actionHint: actionHint,
-        tone: tone,
+        risk: risk,
+        tone: risk,
         god: godObj
       });
     }
@@ -311,10 +497,12 @@ window.TCRich = window.TCRich || {};
       }
     });
     const stockValue = calcStockPortfolioValue(state, p);
-    const netWorth = p.bankrupt ? 0 : Math.round(p.cash + propertyValue + stockValue);
+    const bankDeposit = Math.round(p.bankDeposit || 0);
+    const netWorth = p.bankrupt ? 0 : Math.round(p.cash + bankDeposit + propertyValue + stockValue);
     return {
       playerIndex: p.index,
       cash: Math.round(p.cash),
+      bankDeposit: bankDeposit,
       points: p.points || 0,
       propertyValue: Math.round(propertyValue),
       stockValue: stockValue,
@@ -343,7 +531,7 @@ window.TCRich = window.TCRich || {};
 
   function calcNetWorth(state, player) {
     if (!player || player.bankrupt) return 0;
-    let total = player.cash;
+    let total = player.cash + Math.round(player.bankDeposit || 0);
     state.tiles.forEach(function (t) {
       if (t.type === 'property' && t.owner === player.index) {
         total += calcPropertyValue(t);
@@ -486,8 +674,8 @@ window.TCRich = window.TCRich || {};
 
   function buildPlayer(index, displayName, charObj, isAI, peerId, preset, simpleMode) {
     const cards = simpleMode
-      ? [randomCardId(true)]
-      : [randomCardId(false), 'snatch_card'];
+      ? ['turn_card']
+      : ['turn_card', 'snatch_card'];
     if (!simpleMode && charObj.extraStartingCards) {
       for (let i = 0; i < charObj.extraStartingCards; i++) cards.push(randomCardId(false));
     }
@@ -506,11 +694,14 @@ window.TCRich = window.TCRich || {};
       aiTakeover: false,
       peerId: peerId || (isAI ? 'ai' : 'local'),
       cash: preset.startingCash + (charObj.startingCashBonus || 0),
+      bankDeposit: 10000,
       points: preset.startingPoints || 30,
       hasScooter: false,
       hasCar: false,
       selectedDiceCount: 1, // 1=走路, 2=騎機車, 3=開車
       pos: 0,
+      dir: 1, // 1=順行, -1=逆行(轉向卡)
+      lastPos: null,
       jailTurns: 0,
       hospitalTurns: 0,
       turtleTurns: 0,
@@ -706,6 +897,16 @@ window.TCRich = window.TCRich || {};
   }
 
   function autoLiquidateIfNeeded(state, player) {
+    if (player.cash >= 0) return true;
+    // 1. Draw down Bank Deposit first before liquidating stocks or properties!
+    if ((player.bankDeposit || 0) > 0 && player.cash < 0) {
+      const taken = Math.min(Math.round(player.bankDeposit), Math.ceil(-player.cash));
+      if (taken > 0) {
+        player.bankDeposit = Math.max(0, Math.round(player.bankDeposit) - taken);
+        player.cash += taken;
+        addLog(state, '🏦 ' + player.name + ' 緊急提領銀行存款 ' + formatMoney(taken) + ' 周轉現金！', '#38bdf8');
+      }
+    }
     if (player.cash >= 0) return true;
     state.stocks.forEach(function (st) {
       if (player.cash >= 0) return;
@@ -1112,6 +1313,25 @@ window.TCRich = window.TCRich || {};
       };
     }
 
+    if (card.id === 'turn_card') {
+      player.dir = (player.dir === -1) ? 1 : -1;
+      player.lastPos = null;
+      player.cards.splice(cardIndex, 1);
+      player.stats.cardsUsed++;
+      const dirLabel = player.dir === -1 ? '逆行地圖' : '恢復順行';
+      const line = getCharacterLine(player.charId, 'turnAround') || '前面不太妙，我換個方向走！';
+      resultMsg = '↩️ ' + player.name + ' 使用【轉向卡】！已轉向為【' + dirLabel + '】！';
+      addLog(state, resultMsg, '#38bdf8');
+      return {
+        ok: true,
+        msg: resultMsg,
+        speech: line,
+        effectType: 'card',
+        animKind: 'turn_around',
+        newDir: player.dir
+      };
+    }
+
     if (card.id === 'remote_dice') {
       const val = Math.max(1, Math.min(6, Number(target) || 6));
       player.cards.splice(cardIndex, 1);
@@ -1409,6 +1629,16 @@ window.TCRich = window.TCRich || {};
     const pickedGod = checkAndPickupBoardGod(state, player);
     if (pickedGod) {
       out.godPicked = pickedGod;
+    }
+
+    if (tile.type === 'bank') {
+      const dep = Math.round(player.bankDeposit || 0);
+      const nextInt = Math.round(dep * 0.10);
+      out.banner = '🏦 辦完銀行業務！目前存款 ' + formatMoney(dep) + '（下次經過領息 ' + formatMoney(nextInt) + '）';
+      out.speech = dep >= 10000
+        ? '存款生利息真香，下次經過銀行再領 10%！'
+        : '記得把多餘的錢存進銀行，下次經過就能領 10% 利息！';
+      return out;
     }
 
     if (tile.type === 'hospital') {
@@ -2108,6 +2338,13 @@ window.TCRich = window.TCRich || {};
           if (myProps.length > 0) return { action: 'use_card', cardIndex: idx, target: myProps[0].index };
         }
         if (cid === 'shield' && !p.shield) return { action: 'use_card', cardIndex: idx, target: null };
+        if (cid === 'turn_card') {
+          const preview = getUpcomingPathPreview(state, playerIndex, 1, 5);
+          const dangerAhead = preview.some(function (it) { return it.hasLandmine || it.toll >= 4500; });
+          if (dangerAhead || Math.random() < 0.22) {
+            return { action: 'use_card', cardIndex: idx, target: null };
+          }
+        }
         if (!diff.aggressiveAttacks) continue;
 
         if (!simple && cid === 'landmine' && leader) {
@@ -2180,6 +2417,12 @@ window.TCRich = window.TCRich || {};
     hasColorMonopoly: hasColorMonopoly,
     getRentBreakdown: getRentBreakdown,
     calcRent: calcRent,
+    getNextTileChoices: getNextTileChoices,
+    aiChooseForkBranch: aiChooseForkBranch,
+    applyBankInterest: applyBankInterest,
+    bankDepositCash: bankDepositCash,
+    bankWithdrawCash: bankWithdrawCash,
+    aiHandleBankVisit: aiHandleBankVisit,
     getUpcomingPathPreview: getUpcomingPathPreview,
     calcPropertyValue: calcPropertyValue,
     calcStockPortfolioValue: calcStockPortfolioValue,

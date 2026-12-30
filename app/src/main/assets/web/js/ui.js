@@ -1389,10 +1389,25 @@ window.TCRich = window.TCRich || {};
     }
     loadedState.players.forEach(function (p) {
       if (typeof p.points !== 'number') p.points = 30;
+      if (typeof p.bankDeposit !== 'number') p.bankDeposit = 0;
+      if (p.dir !== -1 && p.dir !== 1) p.dir = 1;
+      if (typeof p.lastPos === 'undefined') p.lastPos = null;
       if (typeof p.selectedDiceCount !== 'number') p.selectedDiceCount = 1;
       if (typeof p.hospitalTurns !== 'number') p.hospitalTurns = 0;
       if (typeof p.god === 'undefined') p.god = null;
     });
+    // Backfill graph topology for older saves if tile count matches built-in map
+    const mapDef = window.TCRich.Maps && window.TCRich.Maps.getById(loadedState.mapId);
+    if (mapDef && Array.isArray(loadedState.tiles) && loadedState.tiles.length === mapDef.tiles.length) {
+      loadedState.tiles.forEach(function (t, i) {
+        const ref = mapDef.tiles[i];
+        if (!Array.isArray(t.next) || t.next.length === 0) t.next = ref.next ? ref.next.slice() : [(i + 1) % loadedState.tiles.length];
+        if (!Array.isArray(t.prev) || t.prev.length === 0) t.prev = ref.prev ? ref.prev.slice() : [(i - 1 + loadedState.tiles.length) % loadedState.tiles.length];
+        if (typeof t.isFork === 'undefined') t.isFork = !!ref.isFork;
+        if (typeof t.isBranch === 'undefined') t.isBranch = !!ref.isBranch;
+        if (!t.branchLabels && ref.branchLabels) t.branchLabels = Object.assign({}, ref.branchLabels);
+      });
+    }
     if (!loadedState.lottery) {
       loadedState.lottery = { jackpot: 12000, ticketPrice: 1000, nextDrawRound: (loadedState.round || 1) + 4, tickets: {}, lastDrawText: null };
     } else if (Array.isArray(loadedState.lottery.tickets)) {
@@ -1612,6 +1627,7 @@ window.TCRich = window.TCRich || {};
       if (godObj && !simple) {
         statusHtml += `<span class="atc-pill ${godObj.good ? 'good' : 'bad'}">${godObj.icon} ${godObj.name}(${cur.god.turns}回)</span>`;
       }
+      if (cur.dir === -1) statusHtml += `<span class="atc-pill good">↩️ 逆行中</span>`;
       if (cur.hospitalTurns > 0) statusHtml += `<span class="atc-pill bad">🏥 住院(${cur.hospitalTurns}回)</span>`;
       if (cur.jailTurns > 0) statusHtml += `<span class="atc-pill bad">⛓️ 休息中(${cur.jailTurns}回)</span>`;
       if (cur.shield) statusHtml += `<span class="atc-pill good">🛡️ 保護罩</span>`;
@@ -1624,23 +1640,23 @@ window.TCRich = window.TCRich || {};
             <span class="atc-stat-val" style="color:#4ade80;">${E.formatMoney(sum.cash)}</span>
           </div>
           <div class="atc-stat">
+            <span class="atc-stat-label">🏦 銀行存款</span>
+            <span class="atc-stat-val" style="color:#38bdf8;">${E.formatMoney(sum.bankDeposit || 0)}</span>
+          </div>
+          <div class="atc-stat">
             <span class="atc-stat-label">🏠 我的房子</span>
             <span class="atc-stat-val" style="color:#f472b6;">${sum.landCount}塊地・${sum.totalFloors}層</span>
           </div>
           <div class="atc-stat">
-            <span class="atc-stat-label">💰 總財產</span>
+            <span class="atc-stat-label">💰 總財產 (第${myRankEntry.rank}名)</span>
             <span class="atc-stat-val" style="color:#facc15;">${E.formatMoney(sum.netWorth)}</span>
-          </div>
-          <div class="atc-stat">
-            <span class="atc-stat-label">🏆 目前排名</span>
-            <span class="atc-stat-val" style="color:#38bdf8;">第 ${myRankEntry.rank} 名</span>
           </div>
         </div>
       ` : `
         <div class="atc-stats-grid">
           <div class="atc-stat">
-            <span class="atc-stat-label">💵 現金</span>
-            <span class="atc-stat-val" style="color:#4ade80;">${E.formatMoney(sum.cash)}</span>
+            <span class="atc-stat-label">💵 現金 / 🏦 存款</span>
+            <span class="atc-stat-val" style="color:#4ade80;">${E.formatMoney(sum.cash)} <span style="color:#38bdf8;font-size:11px;">/ ${E.formatMoney(sum.bankDeposit || 0)}</span></span>
           </div>
           <div class="atc-stat">
             <span class="atc-stat-label">💎 點數</span>
@@ -1730,7 +1746,7 @@ window.TCRich = window.TCRich || {};
       return `<button class="path-chip ${riskClass}" data-preview-tile="${it.tileIndex}" title="${it.tileName} ${badge}"><span>+${it.step}</span><span>${it.tileName.slice(0, 5)}</span>${badge ? `<b>${badge}</b>` : ''}</button>`;
     }).join('');
 
-    bar.innerHTML = `<span class="path-preview-title">🔮 路徑 ${minSteps}~${maxSteps}步</span>${chipsHtml}`;
+    bar.innerHTML = `<span class="path-preview-title">🔮 ${cur.dir === -1 ? '↩️逆行' : '路徑'} ${minSteps}~${maxSteps}步</span>${chipsHtml}`;
     bar.classList.remove('hidden');
     bar.querySelectorAll('[data-preview-tile]').forEach(function (btn) {
       btn.addEventListener('click', function () {
@@ -1909,6 +1925,162 @@ window.TCRich = window.TCRich || {};
     await handleTileLandingAsync(p);
   }
 
+  // Interactive Fork Direction Choice Modal (player picks a branch or taps Random!)
+  function openForkChoiceModalAsync(player, choices, stepsRemaining) {
+    return new Promise(function (resolve) {
+      const curTile = state.tiles[player.pos];
+      const optionsHtml = choices.map(function (c, idx) {
+        const previewStr = (c.previewTiles || []).map(function (pt) {
+          return (pt.icon || '') + pt.name;
+        }).join(' → ');
+        const tagClass = c.isBranch ? 'fork-tag-branch' : 'fork-tag-main';
+        const tagText = c.isBranch ? '⚡ 捷徑支線' : '🛣️ 主幹道';
+        return `
+          <button class="fork-choice-btn" data-fork-idx="${idx}">
+            <div class="fork-choice-top">
+              <span class="fork-dir-pill">${c.dirArrow} ${c.dirLabel}</span>
+              <span class="fork-label">${c.label}</span>
+              <span class="fork-tag ${tagClass}">${tagText}</span>
+            </div>
+            <div class="fork-preview-line">前方路線：${previewStr || '繼續前進'}</div>
+          </button>
+        `;
+      }).join('');
+
+      showModal(`
+        <div class="modal-header">
+          <h3>🔀 抵達岔路口！「${curTile ? curTile.name : ''}」</h3>
+          <span class="hud-pill" style="border-color:#38bdf8;color:#7dd3fc;">剩餘 ${stepsRemaining} 步</span>
+        </div>
+        <div style="font-size:13px;color:#cbd5e1;margin-bottom:10px;">
+          ${player.emoji} <b>${player.name}</b>，請問要往哪個方向前進？（或按下方讓系統隨機決定）
+        </div>
+        <div class="fork-choices-list">${optionsHtml}</div>
+        <div class="modal-actions" style="margin-top:12px;">
+          <button id="btnForkRandom" class="btn btn-cyan" style="width:100%;padding:12px;font-size:14.5px;">🎲 隨機決定行進方向</button>
+        </div>
+      `);
+
+      let settled = false;
+      function finish(picked) {
+        if (settled) return;
+        settled = true;
+        A.play('click');
+        closeModal();
+        resolve(picked);
+      }
+
+      $('modalBox').querySelectorAll('[data-fork-idx]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const i = Number(btn.getAttribute('data-fork-idx'));
+          finish(choices[i] || choices[0]);
+        });
+      });
+      $('btnForkRandom').addEventListener('click', function () {
+        const randPick = choices[Math.floor(Math.random() * choices.length)];
+        finish(randPick);
+      });
+    });
+  }
+
+  // Interactive Bank Counter Modal (triggered when passing or landing on Bank!)
+  function openBankModalAsync(player, bankTile, interestInfo, stepsRemaining) {
+    return new Promise(function (resolve) {
+      let settled = false;
+      function renderBankView(flashMsg) {
+        const cash = Math.round(player.cash || 0);
+        const dep = Math.round(player.bankDeposit || 0);
+        const nextInterest = Math.round(dep * 0.10);
+        const interestBanner = interestInfo && interestInfo.interest > 0
+          ? `<div class="bank-interest-banner">🎉 經過銀行自動領取存款 10% 利息：<b>+${E.formatMoney(interestInfo.interest)}</b> 已入帳！</div>`
+          : `<div class="bank-interest-banner is-tip">💡 把多餘現金存進銀行，每次經過自動領 <b>10% 利息</b>！</div>`;
+        const statusNotice = flashMsg
+          ? `<div style="font-size:12.5px;color:#4ade80;font-weight:800;text-align:center;margin-bottom:8px;">${flashMsg}</div>`
+          : '';
+        const doneText = stepsRemaining > 0
+          ? ('✅ 完成，繼續前進（剩 ' + stepsRemaining + ' 步）')
+          : '✅ 完成離開銀行';
+
+        showModal(`
+          <div class="modal-header">
+            <h3>🏦 ${bankTile ? bankTile.name : '台灣銀行'}</h3>
+            <span class="hud-pill" style="border-color:#facc15;color:#fde047;">利率 10%</span>
+          </div>
+          ${interestBanner}
+          ${statusNotice}
+          <div class="bank-balance-grid">
+            <div class="bank-bal-card">
+              <div class="bank-bal-label">💵 手上現金</div>
+              <div class="bank-bal-val" style="color:#4ade80;">${E.formatMoney(cash)}</div>
+            </div>
+            <div class="bank-bal-card is-deposit">
+              <div class="bank-bal-label">🏦 銀行存款</div>
+              <div class="bank-bal-val" style="color:#facc15;">${E.formatMoney(dep)}</div>
+              <div class="bank-bal-sub">下次經過可領息 +${E.formatMoney(nextInterest)}</div>
+            </div>
+          </div>
+
+          <div class="bank-section-label">💰 存入現金（現金 ➜ 銀行）</div>
+          <div class="bank-btn-row">
+            <button class="btn btn-sm btn-green" data-bank-dep="2000" ${cash < 2000 ? 'disabled' : ''}>+$2,000</button>
+            <button class="btn btn-sm btn-green" data-bank-dep="5000" ${cash < 5000 ? 'disabled' : ''}>+$5,000</button>
+            <button class="btn btn-sm btn-green" data-bank-dep="10000" ${cash < 10000 ? 'disabled' : ''}>+$10,000</button>
+            <button class="btn btn-sm btn-green" data-bank-dep="ALL" ${cash <= 0 ? 'disabled' : ''}>全部存入</button>
+          </div>
+
+          <div class="bank-section-label">💸 提領現金（銀行 ➜ 現金）</div>
+          <div class="bank-btn-row">
+            <button class="btn btn-sm btn-cyan" data-bank-wd="2000" ${dep < 2000 ? 'disabled' : ''}>-$2,000</button>
+            <button class="btn btn-sm btn-cyan" data-bank-wd="5000" ${dep < 5000 ? 'disabled' : ''}>-$5,000</button>
+            <button class="btn btn-sm btn-cyan" data-bank-wd="10000" ${dep < 10000 ? 'disabled' : ''}>-$10,000</button>
+            <button class="btn btn-sm btn-cyan" data-bank-wd="ALL" ${dep <= 0 ? 'disabled' : ''}>全部領出</button>
+          </div>
+
+          <div class="modal-actions" style="margin-top:12px;">
+            <button id="btnBankDone" class="btn btn-primary" style="width:100%;padding:12px;font-size:15px;">${doneText}</button>
+          </div>
+        `);
+
+        $('modalBox').querySelectorAll('[data-bank-dep]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            const raw = btn.getAttribute('data-bank-dep');
+            const amt = raw === 'ALL' ? Math.floor(player.cash) : Number(raw);
+            const r = E.bankDepositCash(state, player.index, amt);
+            if (r.ok) {
+              A.play('coin');
+              broadcastIfHost();
+              syncUI();
+              renderBankView('✅ 已存入 ' + E.formatMoney(r.amount) + ' 到銀行！');
+            }
+          });
+        });
+
+        $('modalBox').querySelectorAll('[data-bank-wd]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            const raw = btn.getAttribute('data-bank-wd');
+            const amt = raw === 'ALL' ? Math.floor(player.bankDeposit || 0) : Number(raw);
+            const r = E.bankWithdrawCash(state, player.index, amt);
+            if (r.ok) {
+              A.play('coin');
+              broadcastIfHost();
+              syncUI();
+              renderBankView('💵 已提領 ' + E.formatMoney(r.amount) + ' 現金！');
+            }
+          });
+        });
+
+        $('btnBankDone').addEventListener('click', function () {
+          if (settled) return;
+          settled = true;
+          A.play('click');
+          closeModal();
+          resolve();
+        });
+      }
+      renderBankView('');
+    });
+  }
+
   async function animatePlayerStepsAsync(player, totalSteps) {
     const ch = window.TCRich.getCharacterById(player.charId);
     const veh = E.getActiveVehicleType(player);
@@ -1916,13 +2088,38 @@ window.TCRich = window.TCRich || {};
 
     for (let moved = 1; moved <= totalSteps; moved++) {
       await waitIfPaused();
-      player.pos = (player.pos + 1) % state.tiles.length;
+
+      // Determine next step (handle Branching Forks 岔路 & Reverse Direction 逆行!)
+      const choices = typeof E.getNextTileChoices === 'function'
+        ? E.getNextTileChoices(state, player)
+        : [{ tileIndex: (player.pos + 1) % state.tiles.length, label: '前進', dirArrow: '➡️', dirLabel: '前進' }];
+
+      let nextIdx = (player.pos + 1) % state.tiles.length;
+      if (choices.length === 1) {
+        nextIdx = choices[0].tileIndex;
+      } else if (choices.length > 1) {
+        R.focusOnPlayer(player.index, false);
+        let picked = choices[0];
+        const isLocalHuman = !E.isControlledByAI(player) && (!MP.isOnline() || player.peerId === MP.getPeerId());
+        if (isLocalHuman) {
+          picked = await openForkChoiceModalAsync(player, choices, totalSteps - moved + 1);
+        } else {
+          picked = E.aiChooseForkBranch(state, player.index, choices) || choices[0];
+          showEventBanner('🔀 ' + player.name + ' 在岔路選擇【' + picked.dirArrow + ' ' + picked.label + '】！');
+          await delay(Math.round(420 / speedFactor()));
+        }
+        nextIdx = picked.tileIndex;
+        E.addLog(state, '🔀 ' + player.name + ' 在岔路選擇走【' + picked.dirArrow + ' ' + picked.label + '】！', '#38bdf8');
+      }
+
+      player.lastPos = player.pos;
+      player.pos = nextIdx;
       R.focusOnPlayer(player.index, false);
       if (veh === 'car') A.play('car');
       else if (veh === 'scooter') A.play('scooter');
       else A.play('step', moved);
 
-      // Passed Start -> Collect Salary!
+      // Passed Start -> Collect Salary! (works both forward and reverse!)
       if (player.pos === 0 && moved < totalSteps) {
         const sal = state.passGoSalary + (ch.passGoBonus || 0);
         player.cash += sal;
@@ -1934,9 +2131,42 @@ window.TCRich = window.TCRich || {};
         E.addLog(state, '💰 ' + player.name + ' 經過起點領薪 ' + E.formatMoney(sal) + ' 與 +10 點數！', '#4ade80');
       }
 
-      // Check Roadblock interception!
+      // Passed or Landed on Bank -> Receive 10% Deposit Interest & Open Deposit/Withdraw Counter!
       const curTile = state.tiles[player.pos];
-      if (curTile.roadblock && moved < totalSteps) {
+      if (curTile && curTile.type === 'bank') {
+        const intInfo = E.applyBankInterest(state, player.index);
+        if (intInfo.interest > 0) {
+          A.play('coin');
+          R.spawnParticles('coins', player.pos);
+          R.addFloatingText('🏦 利息 +' + E.formatMoney(intInfo.interest), player.pos, '#facc15');
+          showEventBanner('🏦 ' + player.name + ' 經過銀行！領取存款 10% 利息 +' + E.formatMoney(intInfo.interest) + '！');
+        } else {
+          showEventBanner('🏦 ' + player.name + ' 經過銀行！可存款領取 10% 利息！');
+        }
+        broadcastIfHost();
+        syncUI();
+
+        const isLocalHuman = !E.isControlledByAI(player) && (!MP.isOnline() || player.peerId === MP.getPeerId());
+        if (isLocalHuman) {
+          await delay(Math.round(320 / speedFactor()));
+          await openBankModalAsync(player, curTile, intInfo, totalSteps - moved);
+        } else {
+          const aiBank = E.aiHandleBankVisit(state, player.index);
+          if (aiBank.action === 'deposit') {
+            R.addFloatingText('🏦 存入 ' + E.formatMoney(aiBank.amount), player.pos, '#4ade80');
+            showEventBanner('🏦 ' + player.name + ' 存入銀行 ' + E.formatMoney(aiBank.amount) + '！');
+          } else if (aiBank.action === 'withdraw') {
+            R.addFloatingText('🏦 提款 ' + E.formatMoney(aiBank.amount), player.pos, '#38bdf8');
+            showEventBanner('🏦 ' + player.name + ' 從銀行提款 ' + E.formatMoney(aiBank.amount) + '！');
+          }
+          broadcastIfHost();
+          syncUI();
+          await delay(Math.round(520 / speedFactor()));
+        }
+      }
+
+      // Check Roadblock interception!
+      if (curTile && curTile.roadblock && moved < totalSteps) {
         if (ch.immuneRoadblock) {
           curTile.roadblock = false;
           E.addLog(state, '🛵 ' + player.name + ' 外送特攻直接繞過路障！', '#06b6d4');
@@ -2741,6 +2971,7 @@ window.TCRich = window.TCRich || {};
       const statusList = [];
       statusList.push(p.hasCar ? '🚗跑車' : (p.hasScooter ? '🛵機車' : '🚶步行'));
       if (godObj) statusList.push(godObj.icon + godObj.name + '(' + p.god.turns + '回)');
+      if (p.dir === -1) statusList.push('↩️逆行');
       if (p.hospitalTurns > 0) statusList.push('🏥住院(' + p.hospitalTurns + '回)');
       if (p.jailTurns > 0) statusList.push('⛓️看守所(' + p.jailTurns + '回)');
       if (p.shield) statusList.push('🛡️護盾');
@@ -2773,6 +3004,7 @@ window.TCRich = window.TCRich || {};
           </div>
           <div class="ranking-metrics">
             <div class="ranking-metric">💵 現金：<b style="color:#4ade80;">${E.formatMoney(sum.cash)}</b></div>
+            <div class="ranking-metric">🏦 銀行存款：<b style="color:#38bdf8;">${E.formatMoney(sum.bankDeposit || 0)}</b></div>
             ${E.isSimpleMode(state) ? '' : `<div class="ranking-metric">📈 股票：<b style="color:#f87171;">${E.formatMoney(sum.stockValue)}</b></div>`}
             ${E.isSimpleMode(state) ? '' : `<div class="ranking-metric">💎 點數：<b style="color:#38bdf8;">${sum.points} 點</b></div>`}
             <div class="ranking-metric">🗺️ 土地：<b style="color:#fde047;">${sum.landCount} 塊</b></div>
@@ -2959,6 +3191,8 @@ window.TCRich = window.TCRich || {};
           body += `<div>目前過路費：<b style="color:#facc15;">${E.formatMoney(bd.total)}</b></div>`;
         }
       }
+    } else if (tile.type === 'bank') {
+      body += `<div style="color:#facc15;font-weight:800;">🏦 台灣銀行：經過或停留此格時，自動領取銀行存款 10% 利息，還可現場存款與提款！</div>`;
     } else if (tile.type === 'hospital') {
       body += `<div style="color:#34d399;font-weight:800;">🏥 醫院病房：被地雷或飛彈炸傷會送來住院 2 回合，可靜養或繳 $2,500 立即出院！</div>`;
     } else if (tile.type === 'points') {
@@ -2966,6 +3200,7 @@ window.TCRich = window.TCRich || {};
     } else if (tile.type === 'minigame') {
       body += `<div style="color:#f472b6;font-weight:800;">🎮 夜市小遊戲樂園：玩射氣球／接元寶／十八啦狂賺點數！</div>`;
     }
+    if (tile.isFork) body += `<div style="color:#38bdf8;font-weight:800;">🔀 地圖岔路口：經過時可自由選擇行進方向，或讓系統隨機決定路線！</div>`;
     if (tile.roadblock) body += `<div style="color:#f59e0b;font-weight:800;">🚧 此格已被放置三角錐路障！</div>`;
     if (tile.landmine) body += `<div style="color:#ef4444;font-weight:800;">💥 警告！此格埋藏了大富翁地雷，踩中將被炸飛住院！</div>`;
     if (Array.isArray(state.boardGods)) {

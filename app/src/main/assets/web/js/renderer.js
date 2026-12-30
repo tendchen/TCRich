@@ -536,28 +536,33 @@ window.TCRich = window.TCRich || {};
     ctx.save();
     for (let i = 0; i < tiles.length; i++) {
       const a = tiles[i];
-      const b = tiles[(i + 1) % tiles.length];
-      const dx = b.x - a.x;
-      const dy = b.y - a.y;
-      if (Math.hypot(dx, dy) > 195) continue;
-      const mx = (a.x + b.x) / 2;
-      const my = (a.y + b.y) / 2;
-      const ang = Math.atan2(dy, dx);
-      ctx.save();
-      ctx.translate(mx, my);
-      ctx.rotate(ang);
-      ctx.fillStyle = '#facc15';
-      ctx.strokeStyle = '#0f172a';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(7, 0);
-      ctx.lineTo(-5, -6);
-      ctx.lineTo(-2, 0);
-      ctx.lineTo(-5, 6);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.restore();
+      const nextList = (Array.isArray(a.next) && a.next.length > 0) ? a.next : [(i + 1) % tiles.length];
+      for (let k = 0; k < nextList.length; k++) {
+        const b = tiles[nextList[k]];
+        if (!b) continue;
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        if (Math.hypot(dx, dy) > 210) continue;
+        const isBranchEdge = !!(a.isBranch || b.isBranch);
+        const mx = (a.x + b.x) / 2;
+        const my = (a.y + b.y) / 2;
+        const ang = Math.atan2(dy, dx);
+        ctx.save();
+        ctx.translate(mx, my);
+        ctx.rotate(ang);
+        ctx.fillStyle = isBranchEdge ? '#38bdf8' : '#facc15';
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(8, 0);
+        ctx.lineTo(-5, -6.5);
+        ctx.lineTo(-2, 0);
+        ctx.lineTo(-5, 6.5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
     }
     ctx.restore();
   }
@@ -608,6 +613,10 @@ window.TCRich = window.TCRich || {};
     } else if (tile.type === 'start') {
       const g = ctx.createLinearGradient(x, y, x, y + h);
       g.addColorStop(0, '#fef08a'); g.addColorStop(1, '#f59e0b');
+      ctx.fillStyle = g;
+    } else if (tile.type === 'bank') {
+      const g = ctx.createLinearGradient(x, y, x, y + h);
+      g.addColorStop(0, '#ecfdf5'); g.addColorStop(0.5, '#d1fae5'); g.addColorStop(1, '#6ee7b7');
       ctx.fillStyle = g;
     } else if (tile.type === 'hospital') {
       const g = ctx.createLinearGradient(x, y, x, y + h);
@@ -678,8 +687,8 @@ window.TCRich = window.TCRich || {};
       ctx.restore();
     }
 
-    // Top Header Band on Property (Street Block / Group Color!) & Hospital Tiles
-    if (tile.type === 'property' || tile.type === 'hospital') {
+    // Top Header Band on Property, Hospital & Bank Tiles
+    if (tile.type === 'property' || tile.type === 'hospital' || tile.type === 'bank') {
       ctx.save();
       ctx.beginPath();
       ctx.moveTo(x + 13, y);
@@ -690,12 +699,12 @@ window.TCRich = window.TCRich || {};
       ctx.lineTo(x, y + 13);
       ctx.arcTo(x, y, x + 13, y, 13);
       ctx.closePath();
-      ctx.fillStyle = tile.type === 'hospital' ? '#dc2626' : (tile.color || '#6366f1');
+      ctx.fillStyle = tile.type === 'hospital' ? '#dc2626' : (tile.type === 'bank' ? '#d97706' : (tile.color || '#6366f1'));
       ctx.fill();
       ctx.restore();
     }
 
-    // Crisp outer border (highlight / selected / owner / standard)
+    // Crisp outer border (highlight / selected / owner / bank / branch / standard)
     roundRectPath(ctx, x + 1.5, y + 1.5, w - 3, h - 3, 12);
     if (isHighlighted) {
       const pulse = 0.55 + 0.45 * Math.sin(now / 130);
@@ -707,6 +716,12 @@ window.TCRich = window.TCRich || {};
     } else if (owner) {
       ctx.strokeStyle = owner.color;
       ctx.lineWidth = 5.8;
+    } else if (tile.type === 'bank') {
+      ctx.strokeStyle = '#f59e0b';
+      ctx.lineWidth = 3.6;
+    } else if (tile.isBranch) {
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 3;
     } else {
       ctx.strokeStyle = (tile.type === 'property' || tile.type === 'hospital') ? '#94a3b8' : 'rgba(255,255,255,0.8)';
       ctx.lineWidth = 2.2;
@@ -720,8 +735,20 @@ window.TCRich = window.TCRich || {};
     ctx.fillStyle = tile.type === 'start' ? '#78350f' : 'rgba(255,255,255,0.95)';
     ctx.fillText('#' + (tile.index + 1), x + 8, y + 13);
 
-    // Top-right Ownership Badge (Owned: Owner Emoji + Floor Lv vs Unowned: "空地")
-    if (tile.type === 'property') {
+    // Top-right Badge (Bank 10% Interest OR Property Ownership)
+    if (tile.type === 'bank') {
+      const shimmer = 0.8 + 0.2 * Math.sin(now / 260);
+      roundRectPath(ctx, x + w - 58, y + 3.5, 53, 18, 6);
+      ctx.fillStyle = 'rgba(15, 23, 42, ' + shimmer + ')';
+      ctx.fill();
+      ctx.strokeStyle = '#fef08a';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      ctx.font = 'bold 10.5px "Noto Sans TC", sans-serif';
+      ctx.fillStyle = '#fde047';
+      ctx.textAlign = 'center';
+      ctx.fillText('10%利息', x + w - 31.5, y + 13);
+    } else if (tile.type === 'property') {
       if (owner) {
         const lvLabel = (owner.emoji || '') + (tile.level >= 5 ? '5F👑' : (tile.level > 0 ? (tile.level + 'F') : '地契'));
         ctx.font = 'bold 10.5px "Noto Sans TC", sans-serif';
@@ -751,11 +778,11 @@ window.TCRich = window.TCRich || {};
     ctx.textBaseline = 'middle';
     if (!(tile.type === 'property' && owner && tile.level > 0)) {
       ctx.font = '25px "Segoe UI Emoji", "Apple Color Emoji", sans-serif';
-      ctx.fillText(tile.icon || '🏠', tile.x, y + (tile.type === 'property' || tile.type === 'hospital' ? 46 : 36));
+      ctx.fillText(tile.icon || '🏠', tile.x, y + (tile.type === 'property' || tile.type === 'hospital' || tile.type === 'bank' ? 46 : 36));
     }
 
     // Landmark Name (frosted white pill behind owned tile names for razor-sharp legibility!)
-    const isLightTile = tile.type === 'property' || tile.type === 'start' || tile.type === 'hospital';
+    const isLightTile = tile.type === 'property' || tile.type === 'start' || tile.type === 'hospital' || tile.type === 'bank';
     if (tile.type === 'property' && owner && !tile.mortgaged) {
       roundRectPath(ctx, x + 10, y + 63, w - 20, 20, 7);
       ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
@@ -763,7 +790,7 @@ window.TCRich = window.TCRich || {};
     }
     ctx.font = 'bold 15px "Noto Sans TC", "Microsoft JhengHei", sans-serif';
     ctx.fillStyle = isLightTile ? '#0f172a' : '#ffffff';
-    ctx.fillText(tile.name.slice(0, 7), tile.x, y + (tile.type === 'property' ? 73 : 66));
+    ctx.fillText(tile.name.slice(0, 7), tile.x, y + (tile.type === 'property' || tile.type === 'bank' ? 73 : 66));
 
     // Bottom Price / Rent / Effect Pill
     const pillY = y + 87;
@@ -794,11 +821,14 @@ window.TCRich = window.TCRich || {};
       }
     } else {
       roundRectPath(ctx, x + 8, pillY, w - 16, 23, 8);
-      ctx.fillStyle = tile.type === 'hospital' ? 'rgba(220, 38, 38, 0.9)' : 'rgba(15, 23, 42, 0.45)';
+      ctx.fillStyle = tile.type === 'hospital'
+        ? 'rgba(220, 38, 38, 0.9)'
+        : (tile.type === 'bank' ? 'rgba(6, 95, 70, 0.92)' : 'rgba(15, 23, 42, 0.45)');
       ctx.fill();
       ctx.font = 'bold 11.5px "Noto Sans TC", sans-serif';
       ctx.fillStyle = tile.type === 'hospital' ? '#ffffff' : '#fef08a';
       const bottomText =
+        tile.type === 'bank' ? '領10%息・存提款' :
         tile.type === 'points' ? ('無土地 +' + (tile.pointsReward || 25) + '點') :
         tile.type === 'minigame' ? '玩小遊戲賺點數' :
         tile.type === 'card_shop' ? '點數買車/神卡' :
@@ -806,6 +836,22 @@ window.TCRich = window.TCRich || {};
         tile.type === 'start' ? '經此領薪水' :
         (tile.subtitle || '').slice(0, 8);
       ctx.fillText(bottomText, tile.x, pillY + 12);
+    }
+
+    // Branching Fork Junction Signpost Badge (🔀 岔路)
+    if (tile.isFork) {
+      const fPulse = 0.86 + 0.14 * Math.sin(now / 260);
+      roundRectPath(ctx, tile.x - 28, y - 11, 56, 18, 9);
+      ctx.fillStyle = 'rgba(2, 132, 199, ' + fPulse + ')';
+      ctx.fill();
+      ctx.strokeStyle = '#fef08a';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      ctx.font = 'bold 10.5px "Noto Sans TC", sans-serif';
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('🔀 岔路', tile.x, y - 2);
     }
 
     // Roadblock cone trap
@@ -1150,7 +1196,23 @@ window.TCRich = window.TCRich || {};
     ctx.restore();
   }
 
-  // ==================== HIGH-DETAIL 3D CHIBI CLAY FIGURINES (ALL 10 CHARACTERS!) ====================
+  function computeFacingFromDelta(dx, dy, fallbackFacing) {
+    if (Math.abs(dy) > Math.abs(dx) * 1.15) {
+      return {
+        facingDir: dy < 0 ? 'up' : 'down',
+        facing: Math.abs(dx) > 4 ? (dx >= 0 ? 1 : -1) : (fallbackFacing || 1),
+        moveAngle: Math.atan2(dy, dx)
+      };
+    }
+    const f = dx >= 0 ? 1 : -1;
+    return {
+      facingDir: f >= 0 ? 'right' : 'left',
+      facing: f,
+      moveAngle: Math.atan2(dy, dx)
+    };
+  }
+
+  // ==================== HIGH-DETAIL 3D CHIBI CLAY FIGURINES (ALL 13 CHARACTERS!) ====================
   function updateCharacterVisuals(state, now) {
     state.players.forEach(function (p) {
       const tile = state.tiles[p.pos] || state.tiles[0];
@@ -1159,6 +1221,8 @@ window.TCRich = window.TCRich || {};
           x: tile.x,
           y: tile.y,
           facing: 1,
+          facingDir: 'right',
+          moveAngle: 0,
           walkPhase: 0,
           moving: false
         };
@@ -1172,17 +1236,22 @@ window.TCRich = window.TCRich || {};
         const moveSpeed = Math.max(8, dist * 0.2);
         vc.x += (dx / dist) * Math.min(dist, moveSpeed);
         vc.y += (dy / dist) * Math.min(dist, moveSpeed);
-        if (Math.abs(dx) > 2) vc.facing = dx >= 0 ? 1 : -1;
+        const fInfo = computeFacingFromDelta(dx, dy, vc.facing);
+        vc.facing = fInfo.facing;
+        vc.facingDir = fInfo.facingDir;
+        vc.moveAngle = fInfo.moveAngle;
         vc.walkPhase += 0.34;
         vc.moving = true;
 
         const veh = window.TCRich.Engine.getActiveVehicleType(p);
         if (veh !== 'walk' && Math.random() < 0.35) {
+          const exVx = -Math.cos(vc.moveAngle);
+          const exVy = -Math.sin(vc.moveAngle);
           particles.push({
-            x: vc.x - vc.facing * 26,
-            y: vc.y + 8,
-            vx: -vc.facing * 1.5,
-            vy: -0.7 - Math.random() * 0.8,
+            x: vc.x + exVx * 24,
+            y: vc.y + 6 + exVy * 14,
+            vx: exVx * 1.5,
+            vy: exVy * 1.1 - 0.5 - Math.random() * 0.6,
             size: veh === 'car' ? 6.5 : 4.5,
             color: veh === 'car' ? 'rgba(250,204,21,0.75)' : 'rgba(226,232,240,0.75)',
             life: 0.7,
@@ -1194,6 +1263,21 @@ window.TCRich = window.TCRich || {};
         vc.y = tile.y;
         vc.moving = false;
         vc.walkPhase = Math.sin(now / 450 + p.index) * 0.15;
+        // Face toward the upcoming tile along player's current travel direction (so Turn Card visibly turns around!)
+        if (window.TCRich.Engine && typeof window.TCRich.Engine.getNextTileChoices === 'function') {
+          const nextChoices = window.TCRich.Engine.getNextTileChoices(state, p);
+          if (nextChoices && nextChoices.length > 0 && nextChoices[0].tile) {
+            const nt = nextChoices[0].tile;
+            const ndx = nt.x - tile.x;
+            const ndy = nt.y - tile.y;
+            if (Math.hypot(ndx, ndy) > 4) {
+              const fInfo = computeFacingFromDelta(ndx, ndy, vc.facing);
+              vc.facing = fInfo.facing;
+              vc.facingDir = fInfo.facingDir;
+              vc.moveAngle = fInfo.moveAngle;
+            }
+          }
+        }
       }
     });
 
@@ -1209,13 +1293,13 @@ window.TCRich = window.TCRich || {};
     cam.zoom += (cam.targetZoom - cam.zoom) * 0.14;
   }
 
-  // Preloaded transparent LittleBlueDragon sprites for on-board 3D walking & vehicles!
+  // Preloaded transparent 3-angle LittleBlueDragon sprites (front/side/back) for directional walking!
   const LBD_BOARD_SPRITES = {};
   (function preloadLbdBoardSprites() {
     const map = { longlong: 'dragon', lanke: 'dog', xiaoying: 'bird' };
     Object.keys(map).forEach(function (cid) {
       LBD_BOARD_SPRITES[cid] = {};
-      ['front', 'side'].forEach(function (ang) {
+      ['front', 'side', 'back'].forEach(function (ang) {
         const img = new Image();
         img.src = 'assets/lbd/char_' + map[cid] + '_' + ang + '.png';
         LBD_BOARD_SPRITES[cid][ang] = img;
@@ -1223,14 +1307,27 @@ window.TCRich = window.TCRich || {};
     });
   })();
 
-  function drawLbdBoardSprite(charId, cx, cy, size, useSide, now) {
+  function drawLbdBoardSprite(charId, cx, cy, size, facingDir, now) {
     const set = LBD_BOARD_SPRITES[charId];
     if (!set) return false;
-    const img = (useSide && set.side && set.side.complete && set.side.naturalWidth > 0) ? set.side : set.front;
+    let img = set.side;
+    let flipX = false;
+    if (facingDir === 'up') {
+      img = (set.back && set.back.complete && set.back.naturalWidth > 0) ? set.back : set.front;
+    } else if (facingDir === 'down') {
+      img = set.front;
+    } else if (facingDir === 'left') {
+      img = (set.side && set.side.complete && set.side.naturalWidth > 0) ? set.side : set.front;
+      flipX = true;
+    } else {
+      // 'right' or boolean true (side facing right natively)
+      img = (set.side && set.side.complete && set.side.naturalWidth > 0) ? set.side : set.front;
+    }
     if (!img || !img.complete || img.naturalWidth <= 0) return false;
     const stretch = 1 + Math.sin(now / 260) * 0.03;
     ctx.save();
     ctx.translate(cx, cy);
+    if (flipX) ctx.scale(-1, 1);
     ctx.scale(1 / stretch, stretch);
     ctx.drawImage(img, -size * 0.5, -size * 0.5, size, size);
     ctx.restore();
@@ -1701,26 +1798,231 @@ window.TCRich = window.TCRich || {};
     ctx.restore();
   }
 
+  // Back-facing Chibi Head when walking North/Up (no face visible, full hair & iconic headgear from behind!)
+  function drawChibiHeadBack3D(charId, headY, now) {
+    const R = 19.2;
+    ctx.save();
+    // Ears on both sides
+    ctx.fillStyle = '#f5b082';
+    ctx.beginPath(); ctx.arc(-18, headY + 2, 4.2, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(18, headY + 2, 4.2, 0, Math.PI * 2); ctx.fill();
+
+    if (charId === 'akai') {
+      // Glossy cyan full-face helmet from behind + white racing stripe
+      const helmGrad = ctx.createRadialGradient(-4, headY - 6, 2, 0, headY - 1, R + 3);
+      helmGrad.addColorStop(0, '#a5f3fc'); helmGrad.addColorStop(0.55, '#06b6d4'); helmGrad.addColorStop(1, '#0e7490');
+      ctx.fillStyle = helmGrad;
+      ctx.beginPath(); ctx.arc(0, headY - 1, R + 2.5, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.6; ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      roundRectPath(ctx, -4, headY - 21, 8, 36, 3); ctx.fill();
+      ctx.restore();
+      return;
+    }
+
+    const hairColor =
+      charId === 'ama' ? '#e2e8f0' :
+      charId === 'xiaomei' || charId === 'jenny' ? '#92400e' :
+      charId === 'meifeng' ? '#4a1d1d' :
+      charId === 'chendong' ? '#475569' :
+      charId === 'linlawyer' ? '#1e1b4b' : '#1e293b';
+
+    const hGrad = ctx.createRadialGradient(-5, headY - 7, 2, 0, headY, R + 2);
+    hGrad.addColorStop(0, charId === 'ama' ? '#ffffff' : hairColor);
+    hGrad.addColorStop(1, '#0f172a');
+    ctx.fillStyle = hGrad;
+    ctx.beginPath();
+    ctx.ellipse(0, headY, R * 1.05, R * 1.0, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.5)';
+    ctx.lineWidth = 1.3;
+    ctx.stroke();
+
+    // Signature back hair & headgear details
+    if (charId === 'xiaomei') {
+      const sway = Math.sin(now / 260) * 2;
+      ctx.fillStyle = '#78350f';
+      ctx.beginPath(); ctx.ellipse(-18, headY + 4 + sway, 7, 13, 0.2, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(18, headY + 4 - sway, 7, 13, -0.2, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#f472b6';
+      ctx.beginPath(); ctx.moveTo(0, headY - 17); ctx.lineTo(-9, headY - 23); ctx.lineTo(-9, headY - 12); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(0, headY - 17); ctx.lineTo(9, headY - 23); ctx.lineTo(9, headY - 12); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#fde047'; ctx.beginPath(); ctx.arc(0, headY - 17, 3.2, 0, Math.PI * 2); ctx.fill();
+    } else if (charId === 'ama') {
+      ctx.fillStyle = '#f8fafc';
+      ctx.beginPath(); ctx.arc(0, headY - 4, 9.5, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 1.3; ctx.stroke();
+      ctx.strokeStyle = '#10b981'; ctx.lineWidth = 2.6;
+      ctx.beginPath(); ctx.moveTo(-12, headY - 10); ctx.lineTo(12, headY + 2); ctx.stroke();
+    } else if (charId === 'meifeng') {
+      [[-11, headY - 13], [0, headY - 18], [11, headY - 13]].forEach(function (cp) {
+        ctx.fillStyle = '#ec4899';
+        ctx.beginPath(); ctx.arc(cp[0], cp[1], 6, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.2; ctx.stroke();
+      });
+    } else if (charId === 'ahao') {
+      const flutter = Math.sin(now / 150) * 3;
+      ctx.fillStyle = '#dc2626';
+      roundRectPath(ctx, -18, headY - 11, 36, 6, 3); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(0, headY - 7); ctx.lineTo(-10, headY + 6 + flutter); ctx.lineTo(-3, headY + 8 + flutter); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(0, headY - 7); ctx.lineTo(10, headY + 6 - flutter); ctx.lineTo(3, headY + 8 - flutter); ctx.closePath(); ctx.fill();
+    } else if (charId === 'chendong') {
+      ctx.fillStyle = '#3b0764';
+      ctx.beginPath(); ctx.ellipse(0, headY - 14, 21, 5.5, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#facc15'; ctx.lineWidth = 1.4; ctx.stroke();
+      ctx.fillStyle = '#581c87';
+      roundRectPath(ctx, -13, headY - 34, 26, 20, 4); ctx.fill();
+      ctx.fillStyle = '#facc15'; ctx.fillRect(-13, headY - 19, 26, 4.2);
+    } else if (charId === 'azhai') {
+      ctx.strokeStyle = '#10b981'; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.arc(0, headY - 2, R + 3.5, Math.PI * 1.05, Math.PI * 1.95); ctx.stroke();
+    } else if (charId === 'jenny') {
+      ctx.fillStyle = '#92400e';
+      roundRectPath(ctx, -15, headY + 4, 30, 16, 8); ctx.fill();
+      ctx.fillStyle = '#facc15';
+      ctx.beginPath();
+      ctx.moveTo(-11, headY - 16); ctx.lineTo(-7, headY - 25); ctx.lineTo(0, headY - 28);
+      ctx.lineTo(7, headY - 25); ctx.lineTo(11, headY - 16); ctx.closePath(); ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // Front-facing Chibi Head when walking South/Down (symmetrical cute face looking directly forward!)
+  function drawChibiHeadFront3D(charId, headY, now) {
+    const R = 19.2;
+    const isBlinking = (now % 3600) > 3470;
+    const chObj = window.TCRich.getCharacterById ? window.TCRich.getCharacterById(charId) : null;
+    const accentCol = (chObj && chObj.color) || '#38bdf8';
+    ctx.save();
+    // Both ears
+    ctx.fillStyle = '#f5b082';
+    ctx.beginPath(); ctx.arc(-18, headY + 2, 4.2, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(18, headY + 2, 4.2, 0, Math.PI * 2); ctx.fill();
+
+    // Head sphere
+    const headGrad = ctx.createRadialGradient(-4, headY - 7, 2, 0, headY, R + 2);
+    headGrad.addColorStop(0, '#fff7ef'); headGrad.addColorStop(0.7, '#ffd6b4'); headGrad.addColorStop(1, '#d49064');
+    ctx.fillStyle = headGrad;
+    ctx.beginPath(); ctx.ellipse(0, headY, R * 1.04, R * 0.96, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(124, 45, 18, 0.42)'; ctx.lineWidth = 1.3; ctx.stroke();
+
+    // Centered rosy cheeks
+    ctx.fillStyle = 'rgba(251, 113, 133, 0.45)';
+    ctx.beginPath(); ctx.ellipse(-10.5, headY + 6.5, 4, 2.3, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(10.5, headY + 6.5, 4, 2.3, 0, 0, Math.PI * 2); ctx.fill();
+
+    // Centered eyes & mouth (except Akai helmet)
+    if (charId !== 'akai') {
+      [[-6.8, headY + 0.5], [6.8, headY + 0.5]].forEach(function (ep) {
+        if (isBlinking) {
+          ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 2; ctx.lineCap = 'round';
+          ctx.beginPath(); ctx.arc(ep[0], ep[1] + 1, 2.8, Math.PI * 1.15, Math.PI * 1.85); ctx.stroke();
+          return;
+        }
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath(); ctx.ellipse(ep[0], ep[1], 3.3, 4.2, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = accentCol;
+        ctx.beginPath(); ctx.ellipse(ep[0], ep[1] + 1.5, 2.2, 1.9, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath(); ctx.arc(ep[0] - 1.1, ep[1] - 1.5, 1.4, 0, Math.PI * 2); ctx.fill();
+      });
+      ctx.strokeStyle = '#9a3412'; ctx.lineWidth = 1.9; ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-3.6, headY + 6.4);
+      ctx.quadraticCurveTo(-1.8, headY + 9.0, 0, headY + 6.8);
+      ctx.quadraticCurveTo(1.8, headY + 9.0, 3.6, headY + 6.4);
+      ctx.stroke();
+    }
+
+    // Hair & headgear centered for front view
+    if (charId === 'akai') {
+      const helmGrad = ctx.createRadialGradient(-4, headY - 8, 2, 0, headY - 1, R + 3);
+      helmGrad.addColorStop(0, '#a5f3fc'); helmGrad.addColorStop(0.5, '#06b6d4'); helmGrad.addColorStop(1, '#0e7490');
+      ctx.fillStyle = helmGrad;
+      ctx.beginPath(); ctx.arc(0, headY - 1, R + 2.5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#0f172a';
+      roundRectPath(ctx, -13, headY - 6, 26, 11, 5); ctx.fill();
+      ctx.strokeStyle = '#facc15'; ctx.lineWidth = 1.5; ctx.stroke();
+    } else {
+      const hairCol =
+        charId === 'ama' ? '#e2e8f0' :
+        charId === 'xiaomei' || charId === 'jenny' ? '#92400e' :
+        charId === 'meifeng' ? '#4a1d1d' :
+        charId === 'chendong' ? '#475569' : '#1e293b';
+      ctx.fillStyle = hairCol;
+      ctx.beginPath(); ctx.arc(0, headY - 5, R + 0.8, Math.PI * 0.92, Math.PI * 2.08); ctx.fill();
+      if (charId === 'chendong') {
+        ctx.fillStyle = '#3b0764';
+        ctx.beginPath(); ctx.ellipse(0, headY - 14, 21, 5.5, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#581c87'; roundRectPath(ctx, -13, headY - 34, 26, 20, 4); ctx.fill();
+        ctx.fillStyle = '#facc15'; ctx.fillRect(-13, headY - 19, 26, 4.2);
+      } else if (charId === 'meifeng') {
+        [[-11, headY - 14], [0, headY - 19], [11, headY - 14]].forEach(function (cp) {
+          ctx.fillStyle = '#ec4899'; ctx.beginPath(); ctx.arc(cp[0], cp[1], 5.8, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.2; ctx.stroke();
+        });
+      } else if (charId === 'ahao') {
+        ctx.fillStyle = '#dc2626'; roundRectPath(ctx, -17.5, headY - 12.5, 35, 6, 3); ctx.fill();
+        ctx.fillStyle = '#fef08a'; ctx.beginPath(); ctx.arc(0, headY - 9.5, 2.5, 0, Math.PI * 2); ctx.fill();
+      } else if (charId === 'xiaomei') {
+        ctx.fillStyle = '#f472b6';
+        ctx.beginPath(); ctx.moveTo(0, headY - 18); ctx.lineTo(-9, headY - 24); ctx.lineTo(-9, headY - 13); ctx.closePath(); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(0, headY - 18); ctx.lineTo(9, headY - 24); ctx.lineTo(9, headY - 13); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#fde047'; ctx.beginPath(); ctx.arc(0, headY - 18, 3, 0, Math.PI * 2); ctx.fill();
+      } else if (charId === 'jenny') {
+        ctx.fillStyle = '#facc15';
+        ctx.beginPath();
+        ctx.moveTo(-11, headY - 16); ctx.lineTo(-7, headY - 25); ctx.lineTo(0, headY - 28);
+        ctx.lineTo(7, headY - 25); ctx.lineTo(11, headY - 16); ctx.closePath(); ctx.fill();
+      } else if (charId === 'aming' || charId === 'linlawyer' || charId === 'ama') {
+        ctx.strokeStyle = charId === 'aming' ? '#0f172a' : '#facc15'; ctx.lineWidth = 1.7;
+        ctx.strokeRect(-11, headY - 3, 8, 6); ctx.strokeRect(3, headY - 3, 8, 6);
+        ctx.beginPath(); ctx.moveTo(-3, headY); ctx.lineTo(3, headY); ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
   function draw3DChibiCharacter(p, vc, offsetX, offsetY, isCurrent, now) {
     const veh = window.TCRich.Engine.getActiveVehicleType(p);
     const px = vc.x + offsetX;
     const py = vc.y + offsetY;
+    const facingDir = vc.facingDir || (vc.facing >= 0 ? 'right' : 'left');
+    const isVertical = facingDir === 'up' || facingDir === 'down';
     const bob = vc.moving ? Math.abs(Math.sin(vc.walkPhase)) * 7 : Math.sin(now / 300 + p.index) * 2.2;
     const swing = vc.moving ? Math.sin(vc.walkPhase) * 10 : 0;
 
     ctx.save();
     ctx.translate(px, py);
 
-    // Active-turn Richman 11 glowing floor ring
+    // Active-turn Richman 11 glowing floor ring + crisp travel direction indicator arrow!
     if (isCurrent) {
       const pulse = 0.72 + 0.28 * Math.sin(now / 170);
       ctx.beginPath();
       ctx.ellipse(0, 8, 34 * pulse, 15 * pulse, 0, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(250, 204, 21, 0.22)';
+      ctx.fillStyle = p.dir === -1 ? 'rgba(56, 189, 248, 0.22)' : 'rgba(250, 204, 21, 0.22)';
       ctx.fill();
-      ctx.strokeStyle = '#facc15';
+      ctx.strokeStyle = p.dir === -1 ? '#38bdf8' : '#facc15';
       ctx.lineWidth = 4;
       ctx.stroke();
+
+      // Travel-direction arrow pointer around the ring so facing direction is 100% clear!
+      const dirAng =
+        facingDir === 'right' ? 0 :
+        facingDir === 'down' ? Math.PI * 0.5 :
+        facingDir === 'left' ? Math.PI : -Math.PI * 0.5;
+      const ax = Math.cos(dirAng) * 38;
+      const ay = 8 + Math.sin(dirAng) * 18;
+      ctx.save();
+      ctx.translate(ax, ay);
+      ctx.rotate(dirAng);
+      ctx.fillStyle = p.dir === -1 ? '#38bdf8' : '#fde047';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(8, 0); ctx.lineTo(-4, -5.5); ctx.lineTo(-1.5, 0); ctx.lineTo(-4, 5.5);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.restore();
     }
 
     // Shield bubble
@@ -1737,110 +2039,212 @@ window.TCRich = window.TCRich || {};
     // Ground drop shadow
     ctx.fillStyle = 'rgba(0, 0, 0, 0.36)';
     ctx.beginPath();
-    ctx.ellipse(0, 8, veh === 'car' ? 36 : (veh === 'scooter' ? 27 : 18), 9, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 8, veh === 'car' ? (isVertical ? 26 : 36) : (veh === 'scooter' ? (isVertical ? 19 : 27) : 18), 9, 0, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.save();
-    ctx.scale(vc.facing, 1);
+    if (!isVertical && !(veh === 'walk' && LBD_BOARD_SPRITES[p.charId])) {
+      ctx.scale(facingDir === 'left' ? -1 : 1, 1);
+    }
 
     if (veh === 'car') {
-      // ===== GLOSSY 3D SPORTS CONVERTIBLE (3 DICE) =====
       const carBounce = vc.moving ? Math.sin(vc.walkPhase * 1.8) * 2.2 : 0;
       ctx.translate(0, -carBounce);
-      // Bright headlight beam
-      ctx.fillStyle = 'rgba(254, 240, 138, 0.34)';
-      ctx.beginPath(); ctx.moveTo(34, -8); ctx.lineTo(74, -22); ctx.lineTo(74, 8); ctx.closePath(); ctx.fill();
-      // Sleek rear wing spoiler
-      ctx.fillStyle = '#facc15';
-      ctx.fillRect(-38, -26, 9, 4.5);
-      ctx.fillStyle = '#0f172a';
-      ctx.fillRect(-34, -22, 3, 7);
-      // Sculpted metallic sports car body
-      const carGrad = ctx.createLinearGradient(-34, -24, 36, 4);
-      carGrad.addColorStop(0, '#ffffff');
-      carGrad.addColorStop(0.22, p.color);
-      carGrad.addColorStop(0.75, p.color);
-      carGrad.addColorStop(1, '#0f172a');
-      ctx.fillStyle = carGrad;
-      roundRectPath(ctx, -35, -19, 70, 19, 9);
-      ctx.fill();
-      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.8; ctx.stroke();
-      // Racing stripe
-      ctx.fillStyle = 'rgba(255,255,255,0.65)';
-      ctx.fillRect(-30, -11, 60, 3);
-      // Driver 3D Chibi Head clearly visible in open-top cockpit!
-      ctx.save();
-      ctx.scale(0.82, 0.82);
-      drawChibiHead3D(p.charId, -36, now);
-      ctx.restore();
-      // Angled tinted sports windshield
-      ctx.fillStyle = 'rgba(125, 211, 252, 0.72)';
-      ctx.beginPath(); ctx.moveTo(10, -19); ctx.lineTo(18, -33); ctx.lineTo(25, -19); ctx.closePath(); ctx.fill();
-      ctx.strokeStyle = '#e0f2fe'; ctx.lineWidth = 1.6; ctx.stroke();
-      // Headlight
-      ctx.fillStyle = '#fef08a';
-      ctx.beginPath(); ctx.ellipse(33, -12, 3.5, 2.5, 0, 0, Math.PI * 2); ctx.fill();
-      // 3D Alloy Wheels
-      [-20, 20].forEach(function (wx) {
-        ctx.fillStyle = '#0f172a';
-        ctx.beginPath(); ctx.arc(wx, 2, 9.2, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#e2e8f0';
-        ctx.beginPath(); ctx.arc(wx, 2, 4.8, 0, Math.PI * 2); ctx.fill();
+      if (isVertical) {
+        // ===== FRONT / REAR VIEW 3D SPORTS CAR (WALKING DOWN / UP) =====
+        if (facingDir === 'down') {
+          ctx.fillStyle = 'rgba(254, 240, 138, 0.32)';
+          ctx.beginPath(); ctx.moveTo(-18, 2); ctx.lineTo(-32, 34); ctx.lineTo(32, 34); ctx.lineTo(18, 2); ctx.closePath(); ctx.fill();
+        }
+        // Wheels
+        [-22, 22].forEach(function (wx) {
+          ctx.fillStyle = '#0f172a';
+          roundRectPath(ctx, wx - 4, -8, 8, 15, 3); ctx.fill();
+        });
+        // Driver head behind or in front of windshield
+        if (LBD_BOARD_SPRITES[p.charId]) {
+          drawLbdBoardSprite(p.charId, 0, -34, 46, facingDir, now);
+        } else {
+          ctx.save();
+          ctx.scale(0.84, 0.84);
+          if (facingDir === 'up') drawChibiHeadBack3D(p.charId, -38, now);
+          else drawChibiHeadFront3D(p.charId, -38, now);
+          ctx.restore();
+        }
+        // Front or Rear Car Body
+        const cGrad = ctx.createLinearGradient(-24, -22, 24, 6);
+        cGrad.addColorStop(0, '#ffffff'); cGrad.addColorStop(0.25, p.color); cGrad.addColorStop(1, '#0f172a');
+        ctx.fillStyle = cGrad;
+        roundRectPath(ctx, -24, -20, 48, 22, 8); ctx.fill();
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.6; ctx.stroke();
+        if (facingDir === 'up') {
+          // Rear spoiler & glowing red brake/tail lights!
+          ctx.fillStyle = '#facc15'; roundRectPath(ctx, -26, -24, 52, 4.5, 2); ctx.fill();
+          ctx.fillStyle = '#ef4444';
+          roundRectPath(ctx, -20, -13, 10, 5, 2); ctx.fill();
+          roundRectPath(ctx, 10, -13, 10, 5, 2); ctx.fill();
+          ctx.fillStyle = '#f8fafc'; roundRectPath(ctx, -7, -12, 14, 7, 2); ctx.fill();
+        } else {
+          // Front windshield + bright headlights!
+          ctx.fillStyle = 'rgba(125, 211, 252, 0.65)';
+          roundRectPath(ctx, -17, -28, 34, 10, 4); ctx.fill();
+          ctx.fillStyle = '#fef08a';
+          ctx.beginPath(); ctx.ellipse(-15, -10, 5, 3.5, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.ellipse(15, -10, 5, 3.5, 0, 0, Math.PI * 2); ctx.fill();
+        }
+      } else {
+        // ===== SIDE PROFILE 3D SPORTS CONVERTIBLE (RIGHT / LEFT) =====
+        ctx.fillStyle = 'rgba(254, 240, 138, 0.34)';
+        ctx.beginPath(); ctx.moveTo(34, -8); ctx.lineTo(74, -22); ctx.lineTo(74, 8); ctx.closePath(); ctx.fill();
         ctx.fillStyle = '#facc15';
-        ctx.beginPath(); ctx.arc(wx, 2, 1.8, 0, Math.PI * 2); ctx.fill();
-      });
+        ctx.fillRect(-38, -26, 9, 4.5);
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(-34, -22, 3, 7);
+        const carGrad = ctx.createLinearGradient(-34, -24, 36, 4);
+        carGrad.addColorStop(0, '#ffffff');
+        carGrad.addColorStop(0.22, p.color);
+        carGrad.addColorStop(0.75, p.color);
+        carGrad.addColorStop(1, '#0f172a');
+        ctx.fillStyle = carGrad;
+        roundRectPath(ctx, -35, -19, 70, 19, 9);
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.8; ctx.stroke();
+        ctx.fillStyle = 'rgba(255,255,255,0.65)';
+        ctx.fillRect(-30, -11, 60, 3);
+        ctx.save();
+        ctx.scale(0.82, 0.82);
+        drawChibiHead3D(p.charId, -36, now);
+        ctx.restore();
+        ctx.fillStyle = 'rgba(125, 211, 252, 0.72)';
+        ctx.beginPath(); ctx.moveTo(10, -19); ctx.lineTo(18, -33); ctx.lineTo(25, -19); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = '#e0f2fe'; ctx.lineWidth = 1.6; ctx.stroke();
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath(); ctx.ellipse(33, -12, 3.5, 2.5, 0, 0, Math.PI * 2); ctx.fill();
+        [-20, 20].forEach(function (wx) {
+          ctx.fillStyle = '#0f172a';
+          ctx.beginPath(); ctx.arc(wx, 2, 9.2, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#e2e8f0';
+          ctx.beginPath(); ctx.arc(wx, 2, 4.8, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#facc15';
+          ctx.beginPath(); ctx.arc(wx, 2, 1.8, 0, Math.PI * 2); ctx.fill();
+        });
+      }
     } else if (veh === 'scooter') {
-      // ===== GLOSSY 3D TAIWANESE SCOOTER (2 DICE) =====
       const scBounce = vc.moving ? Math.sin(vc.walkPhase * 1.5) * 2.5 : 0;
       ctx.translate(0, -scBounce);
-      ctx.fillStyle = 'rgba(254, 240, 138, 0.3)';
-      ctx.beginPath(); ctx.moveTo(22, -25); ctx.lineTo(58, -36); ctx.lineTo(58, -8); ctx.closePath(); ctx.fill();
-      // Back prop (e.g. Akai's huge delivery box!)
-      drawCharacterBackProp3D(p.charId);
-      // Wheels
-      [-16, 17].forEach(function (wx) {
+      if (isVertical) {
+        // ===== FRONT / REAR VIEW 3D SCOOTER =====
+        if (facingDir === 'down') {
+          ctx.fillStyle = 'rgba(254, 240, 138, 0.28)';
+          ctx.beginPath(); ctx.moveTo(-10, -12); ctx.lineTo(-24, 28); ctx.lineTo(24, 28); ctx.lineTo(10, -12); ctx.closePath(); ctx.fill();
+        }
         ctx.fillStyle = '#0f172a';
-        ctx.beginPath(); ctx.arc(wx, 2, 8.2, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#cbd5e1';
-        ctx.beginPath(); ctx.arc(wx, 2, 3.8, 0, Math.PI * 2); ctx.fill();
-      });
-      // Sculpted scooter body
-      const scGrad = ctx.createLinearGradient(-24, -18, 18, 0);
-      scGrad.addColorStop(0, '#ffffff'); scGrad.addColorStop(0.25, p.color); scGrad.addColorStop(1, '#0f172a');
-      ctx.fillStyle = scGrad;
-      roundRectPath(ctx, -24, -17, 38, 14, 7); ctx.fill();
-      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.4; ctx.stroke();
-      // Front shield & handlebars
-      ctx.fillStyle = '#f8fafc';
-      ctx.beginPath(); ctx.moveTo(11, -2); ctx.lineTo(19, -30); ctx.lineTo(26, -28); ctx.lineTo(19, -2); ctx.closePath(); ctx.fill();
-      ctx.fillStyle = '#facc15';
-      ctx.beginPath(); ctx.arc(24, -26, 4.5, 0, Math.PI * 2); ctx.fill();
-      // Rider 3D chibi torso & head (or LittleBlueDragon sprite!)
-      if (LBD_BOARD_SPRITES[p.charId]) {
-        drawLbdBoardSprite(p.charId, -2, -34, 48, true, now);
+        roundRectPath(ctx, -5, -6, 10, 16, 4); ctx.fill();
+        // Rider
+        if (LBD_BOARD_SPRITES[p.charId]) {
+          drawLbdBoardSprite(p.charId, 0, -38, 52, facingDir, now);
+        } else {
+          ctx.save();
+          ctx.translate(0, -6);
+          drawCharacterOutfitDetails3D(p.charId, p.color);
+          if (facingDir === 'up') drawChibiHeadBack3D(p.charId, -50, now);
+          else drawChibiHeadFront3D(p.charId, -50, now);
+          ctx.restore();
+        }
+        // Scooter front shield or rear fender
+        const scGrad = ctx.createLinearGradient(-14, -24, 14, 0);
+        scGrad.addColorStop(0, '#ffffff'); scGrad.addColorStop(0.3, p.color); scGrad.addColorStop(1, '#0f172a');
+        ctx.fillStyle = scGrad;
+        roundRectPath(ctx, -14, -24, 28, 22, 8); ctx.fill();
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.4; ctx.stroke();
+        if (facingDir === 'up') {
+          ctx.fillStyle = '#ef4444'; roundRectPath(ctx, -8, -16, 16, 5, 2); ctx.fill();
+        } else {
+          ctx.fillStyle = '#facc15'; ctx.beginPath(); ctx.arc(0, -18, 5.5, 0, Math.PI * 2); ctx.fill();
+        }
       } else {
-        ctx.save();
-        ctx.translate(-2, -6);
-        drawCharacterOutfitDetails3D(p.charId, p.color);
-        ctx.strokeStyle = '#fdba74'; ctx.lineWidth = 5; ctx.lineCap = 'round';
-        ctx.beginPath(); ctx.moveTo(5, -28); ctx.lineTo(19, -22); ctx.stroke();
-        drawChibiHead3D(p.charId, -50, now);
-        ctx.restore();
+        // ===== SIDE PROFILE 3D SCOOTER =====
+        ctx.fillStyle = 'rgba(254, 240, 138, 0.3)';
+        ctx.beginPath(); ctx.moveTo(22, -25); ctx.lineTo(58, -36); ctx.lineTo(58, -8); ctx.closePath(); ctx.fill();
+        drawCharacterBackProp3D(p.charId);
+        [-16, 17].forEach(function (wx) {
+          ctx.fillStyle = '#0f172a';
+          ctx.beginPath(); ctx.arc(wx, 2, 8.2, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#cbd5e1';
+          ctx.beginPath(); ctx.arc(wx, 2, 3.8, 0, Math.PI * 2); ctx.fill();
+        });
+        const scGrad = ctx.createLinearGradient(-24, -18, 18, 0);
+        scGrad.addColorStop(0, '#ffffff'); scGrad.addColorStop(0.25, p.color); scGrad.addColorStop(1, '#0f172a');
+        ctx.fillStyle = scGrad;
+        roundRectPath(ctx, -24, -17, 38, 14, 7); ctx.fill();
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.4; ctx.stroke();
+        ctx.fillStyle = '#f8fafc';
+        ctx.beginPath(); ctx.moveTo(11, -2); ctx.lineTo(19, -30); ctx.lineTo(26, -28); ctx.lineTo(19, -2); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#facc15';
+        ctx.beginPath(); ctx.arc(24, -26, 4.5, 0, Math.PI * 2); ctx.fill();
+        if (LBD_BOARD_SPRITES[p.charId]) {
+          // Already inside horizontal ctx.scale for left/right, so pass 'right' to avoid double-flip!
+          drawLbdBoardSprite(p.charId, -2, -34, 48, 'right', now);
+        } else {
+          ctx.save();
+          ctx.translate(-2, -6);
+          drawCharacterOutfitDetails3D(p.charId, p.color);
+          ctx.strokeStyle = '#fdba74'; ctx.lineWidth = 5; ctx.lineCap = 'round';
+          ctx.beginPath(); ctx.moveTo(5, -28); ctx.lineTo(19, -22); ctx.stroke();
+          drawChibiHead3D(p.charId, -50, now);
+          ctx.restore();
+        }
       }
     } else if (LBD_BOARD_SPRITES[p.charId]) {
-      // ===== LITTLE BLUE DRAGON CROSSOVER CHARACTER WALKING (1 DICE) =====
+      // ===== LITTLE BLUE DRAGON CROSSOVER CHARACTER WALKING (4-WAY DIRECTIONAL SPRITES!) =====
       ctx.translate(0, -bob);
-      const tilt = vc.moving ? Math.sin(vc.walkPhase) * 0.12 : Math.sin(now / 420 + p.index) * 0.04;
+      const tilt = vc.moving ? Math.sin(vc.walkPhase) * 0.10 : Math.sin(now / 420 + p.index) * 0.03;
       ctx.rotate(tilt);
-      drawLbdBoardSprite(p.charId, 0, -34, 72, vc.moving, now);
+      drawLbdBoardSprite(p.charId, 0, -34, 72, facingDir, now);
+    } else if (isVertical) {
+      // ===== FULL 3D CHIBI CLAY FIGURINE WALKING UP (BACK) OR DOWN (FRONT) =====
+      ctx.translate(0, -bob);
+      const stepY = vc.moving ? Math.sin(vc.walkPhase) * 5.5 : 0;
+
+      // Symmetrical stepping legs
+      ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 6.5; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(-6, -13); ctx.lineTo(-6, 1 + stepY); ctx.stroke();
+      ctx.fillStyle = '#0f172a'; ctx.beginPath(); ctx.ellipse(-6, 3 + stepY, 5.5, 3.6, 0, 0, Math.PI * 2); ctx.fill();
+
+      ctx.strokeStyle = '#334155'; ctx.lineWidth = 6.5;
+      ctx.beginPath(); ctx.moveTo(6, -13); ctx.lineTo(6, 1 - stepY); ctx.stroke();
+      ctx.fillStyle = '#1e293b'; ctx.beginPath(); ctx.ellipse(6, 3 - stepY, 5.5, 3.6, 0, 0, Math.PI * 2); ctx.fill();
+
+      // Arms swinging vertically
+      ctx.strokeStyle = '#fed7aa'; ctx.lineWidth = 5.5; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(-13, -30); ctx.lineTo(-16, -16 - stepY); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(13, -30); ctx.lineTo(16, -16 + stepY); ctx.stroke();
+
+      // Torso
+      drawCharacterOutfitDetails3D(p.charId, p.color);
+
+      if (facingDir === 'up') {
+        // If Akai / Aming walking away, show their signature backpack/delivery box on their back!
+        if (p.charId === 'akai') {
+          ctx.fillStyle = '#06b6d4';
+          roundRectPath(ctx, -13, -38, 26, 22, 5); ctx.fill();
+          ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.6; ctx.stroke();
+          ctx.fillStyle = '#fef08a'; ctx.fillRect(-12, -28, 24, 4);
+        } else if (p.charId === 'aming') {
+          ctx.fillStyle = '#334155';
+          roundRectPath(ctx, -10, -35, 20, 20, 5); ctx.fill();
+          ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 1.3; ctx.stroke();
+        }
+        drawChibiHeadBack3D(p.charId, -51, now);
+      } else {
+        drawChibiHeadFront3D(p.charId, -51, now);
+      }
     } else {
-      // ===== FULL 3D CHIBI CLAY FIGURINE WALKING (1 DICE) =====
+      // ===== FULL 3D CHIBI CLAY FIGURINE WALKING RIGHT / LEFT (SIDE PROFILE) =====
       ctx.translate(0, -bob);
 
-      // Back Prop (Backpack / Delivery Thermal Box)
       drawCharacterBackProp3D(p.charId);
 
-      // Back Arm
       ctx.strokeStyle = '#e8a87c';
       ctx.lineWidth = 5.5;
       ctx.lineCap = 'round';
@@ -1849,7 +2253,6 @@ window.TCRich = window.TCRich || {};
       ctx.lineTo(-12 + swing * 0.7, -15);
       ctx.stroke();
 
-      // 3D Rounded Chibi Legs + Cute Rounded Shoes!
       const leg1X = -4 - swing * 0.85;
       const leg2X = 5 + swing * 0.85;
       ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 6.5; ctx.lineCap = 'round';
@@ -1862,10 +2265,8 @@ window.TCRich = window.TCRich || {};
       ctx.fillStyle = '#1e293b';
       ctx.beginPath(); ctx.ellipse(leg2X + 2, 3, 6.2, 3.8, 0, 0, Math.PI * 2); ctx.fill();
 
-      // 3D Sculpted Torso & Signature Outfit
       drawCharacterOutfitDetails3D(p.charId, p.color);
 
-      // Front Arm + Handheld 3D Signature Prop!
       const fHandX = 13 - swing * 0.5;
       const fHandY = -17;
       ctx.strokeStyle = '#fed7aa';
@@ -1875,13 +2276,10 @@ window.TCRich = window.TCRich || {};
       ctx.moveTo(8, -29);
       ctx.lineTo(fHandX, fHandY);
       ctx.stroke();
-      // Little round hand sphere
       ctx.fillStyle = '#fed7aa';
       ctx.beginPath(); ctx.arc(fHandX, fHandY, 3.4, 0, Math.PI * 2); ctx.fill();
 
       drawCharacterHandheldProp3D(p.charId, fHandX, fHandY, now);
-
-      // Large Glossy Kawaii Nendoroid Head!
       drawChibiHead3D(p.charId, -51, now);
     }
 
@@ -1892,9 +2290,10 @@ window.TCRich = window.TCRich || {};
       drawMiniGodSpirit3D(p.god.id, -28 * vc.facing, veh === 'car' ? -46 : -66, 0.72, now);
     }
 
-    // Crisp Richman Nameplate + Status Badges (Hospital / Jail / Turtle / God)
+    // Crisp Richman Nameplate + Status Badges (Reverse / Hospital / Jail / Turtle / God)
     const plateY = veh === 'car' ? -54 : -78;
     const status =
+      (p.dir === -1 ? '↩️' : '') +
       (p.hospitalTurns > 0 ? '🏥' : '') +
       (p.jailTurns > 0 ? '⛓️' : '') +
       (p.turtleTurns > 0 ? '🐢' : '') +
@@ -1989,11 +2388,15 @@ window.TCRich = window.TCRich || {};
 
     state.tiles.forEach(function (t) {
       const col = t.owner !== null ? state.players[t.owner].color :
+        (t.type === 'bank' ? '#facc15' :
         (t.type === 'hospital' ? '#ef4444' :
         (t.type === 'points' ? '#38bdf8' :
-        (t.type === 'minigame' ? '#f472b6' : '#fef9c3')));
+        (t.type === 'minigame' ? '#f472b6' :
+        (t.isBranch ? '#22d3ee' : '#fef9c3')))));
       ctx.fillStyle = col;
-      ctx.fillRect(mx + t.x * sx - 2.5, my + t.y * sy - 2, 5, 4);
+      const dotW = t.type === 'bank' ? 6.5 : 5;
+      const dotH = t.type === 'bank' ? 5.5 : 4;
+      ctx.fillRect(mx + t.x * sx - dotW / 2, my + t.y * sy - dotH / 2, dotW, dotH);
     });
 
     state.players.forEach(function (p) {
@@ -2280,6 +2683,15 @@ window.TCRich = window.TCRich || {};
         ctx.font = '56px sans-serif';
         ctx.fillText(d.cardIcon || '🃏', cardX, cardY);
         drawAnimBanner(cx, cy + 66, d.label || '🧲 妙手空空搶奪成功！', d.sublabel, '#7e22ce', '#facc15');
+      } else if (anim.kind === 'turn_around') {
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(t * Math.PI * 3.5);
+        ctx.font = '74px "Segoe UI Emoji", "Apple Color Emoji", sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('↩️', 0, 0);
+        ctx.restore();
+        drawAnimBanner(cx, cy + 68, d.label || '↩️ 轉向卡啟動！換個方向走！', d.sublabel, '#0284c7', '#fef08a');
       } else if (anim.kind === 'shield') {
         const domeR = 45 + Math.sin(Math.min(1, t * 2) * Math.PI) * 35;
         ctx.fillStyle = 'rgba(56, 189, 248, 0.25)';

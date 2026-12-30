@@ -43,13 +43,36 @@ window.TCRich = window.TCRich || {};
     }, extra || {});
   }
 
-  // Build tightly contiguous grid map (NO confusing extra empty lot tiles!)
+  // Build tightly contiguous grid map with optional interior branching forks (岔路)!
   function buildContiguousGridMap(def) {
-    const rawTiles = def.tiles;
-    const roadSet = new Set();
+    const mainTiles = def.tiles;
+    const branches = Array.isArray(def.branches) ? def.branches : [];
+    const mainCount = mainTiles.length;
+    const allRawTiles = mainTiles.slice();
 
+    // Flatten branch tiles after main loop tiles and record graph connections
+    const branchMeta = [];
+    branches.forEach(function (br) {
+      if (!br || !Array.isArray(br.tiles) || br.tiles.length === 0) return;
+      const startIdx = allRawTiles.length;
+      br.tiles.forEach(function (bt) {
+        allRawTiles.push(Object.assign({}, bt, {
+          isBranch: true,
+          branchLabel: br.label || '岔路捷徑'
+        }));
+      });
+      branchMeta.push({
+        fromIndex: br.fromIndex,
+        toIndex: br.toIndex,
+        label: br.label || '岔路捷徑',
+        startIdx: startIdx,
+        count: br.tiles.length
+      });
+    });
+
+    const roadSet = new Set();
     let minGx = Infinity, maxGx = -Infinity, minGy = Infinity, maxGy = -Infinity;
-    rawTiles.forEach(function (t) {
+    allRawTiles.forEach(function (t) {
       roadSet.add(t.gx + ',' + t.gy);
       if (t.gx < minGx) minGx = t.gx;
       if (t.gx > maxGx) maxGx = t.gx;
@@ -62,11 +85,55 @@ window.TCRich = window.TCRich || {};
     const offsetX = Math.round((padCols - minGx) * CELL_W + CELL_W / 2);
     const offsetY = Math.round((padRows - minGy) * CELL_H + CELL_H / 2);
 
-    const tiles = rawTiles.map(function (t) {
+    const tiles = allRawTiles.map(function (t, idx) {
       const copy = Object.assign({}, t);
+      copy.index = idx;
       copy.x = Math.round(t.gx * CELL_W + offsetX);
       copy.y = Math.round(t.gy * CELL_H + offsetY);
+      copy.next = [];
+      copy.prev = [];
+      copy.branchLabels = {};
       return copy;
+    });
+
+    // Main outer loop edges (bidirectional: next = clockwise, prev = counter-clockwise)
+    const edges = [];
+    for (let i = 0; i < mainCount; i++) {
+      const nxt = (i + 1) % mainCount;
+      const prv = (i - 1 + mainCount) % mainCount;
+      tiles[i].next.push(nxt);
+      tiles[i].prev.push(prv);
+      edges.push({ from: i, to: nxt, isBranch: false });
+    }
+
+    // Wire each interior branch chain cleanly between fromIndex and toIndex
+    branchMeta.forEach(function (bm) {
+      const fromIdx = bm.fromIndex;
+      const toIdx = bm.toIndex;
+      if (!tiles[fromIdx] || !tiles[toIdx]) return;
+      const firstIdx = bm.startIdx;
+      const lastIdx = bm.startIdx + bm.count - 1;
+
+      tiles[fromIdx].next.push(firstIdx);
+      tiles[fromIdx].branchLabels[firstIdx] = bm.label;
+      edges.push({ from: fromIdx, to: firstIdx, isBranch: true });
+
+      for (let k = 0; k < bm.count; k++) {
+        const curIdx = bm.startIdx + k;
+        const prevIdx = k === 0 ? fromIdx : curIdx - 1;
+        const nextIdx = k === bm.count - 1 ? toIdx : curIdx + 1;
+        tiles[curIdx].prev.push(prevIdx);
+        tiles[curIdx].next.push(nextIdx);
+        edges.push({ from: curIdx, to: nextIdx, isBranch: true });
+      }
+
+      tiles[toIdx].prev.push(lastIdx);
+      tiles[toIdx].branchLabels[lastIdx] = bm.label;
+    });
+
+    // Mark fork junctions for rendering & path preview hints
+    tiles.forEach(function (t) {
+      t.isFork = (t.next.length > 1 || t.prev.length > 1);
     });
 
     const cols = (maxGx - minGx + 1) + padCols * 2;
@@ -85,12 +152,12 @@ window.TCRich = window.TCRich || {};
       };
     });
 
-    // Point-in-polygon helper to place lush parks, trees, lakes & hills purely INSIDE landmass
+    // Point-in-polygon helper using outer main loop only so island fill stays clean!
     function isInsideLoop(px, py) {
       let inside = false;
-      for (let i = 0, j = rawTiles.length - 1; i < rawTiles.length; j = i++) {
-        const xi = rawTiles[i].gx, yi = rawTiles[i].gy;
-        const xj = rawTiles[j].gx, yj = rawTiles[j].gy;
+      for (let i = 0, j = mainCount - 1; i < mainCount; j = i++) {
+        const xi = mainTiles[i].gx, yi = mainTiles[i].gy;
+        const xj = mainTiles[j].gx, yj = mainTiles[j].gy;
         const intersect = ((yi > py) !== (yj > py)) &&
           (px < (xj - xi) * (py - yi) / ((yj - yi) || 0.0001) + xi);
         if (intersect) inside = !inside;
@@ -104,7 +171,7 @@ window.TCRich = window.TCRich || {};
         const key = gx + ',' + gy;
         if (roadSet.has(key)) continue;
         if (isInsideLoop(gx, gy)) {
-          const hash = Math.abs(gx * 37 + gy * 73 + rawTiles.length * 19) % 10;
+          const hash = Math.abs(gx * 37 + gy * 73 + mainCount * 19) % 10;
           decorCells.push({
             gx: gx,
             gy: gy,
@@ -116,7 +183,8 @@ window.TCRich = window.TCRich || {};
       }
     }
 
-    const outline = tiles.map(function (t) { return [t.x, t.y]; });
+    // Island outline strictly follows the outer main loop
+    const outline = tiles.slice(0, mainCount).map(function (t) { return [t.x, t.y]; });
 
     return {
       id: def.id,
@@ -135,7 +203,9 @@ window.TCRich = window.TCRich || {};
       tileH: TILE_H,
       worldWidth: worldWidth,
       worldHeight: worldHeight,
+      mainLoopCount: mainCount,
       outline: outline,
+      edges: edges,
       scenery: scenery,
       decorCells: decorCells,
       tiles: tiles
@@ -166,7 +236,7 @@ window.TCRich = window.TCRich || {};
       makeProp(6, 1, '台北101', 'g6', 14000, '🏙️', '北台灣信義地王'),
       makeProp(7, 1, '基隆廟口', 'g1', 4600, '🦑', '東北角夜市美食'),
       makeProp(7, 2, '九份老街', 'g1', 5200, '🏮', '山城芋圓海景'),
-      makeSpecial(8, 2, 'points', '東北角點數站', '💎', '無土地 +25點數', { pointsReward: 25 }),
+      makeSpecial(8, 2, 'bank', '台灣銀行總行', '🏦', '領10%利息・存提款'),
       makeProp(8, 3, '宜蘭礁溪', 'g1', 5600, '♨️', '蘭陽溫泉之鄉'),
       makeSpecial(8, 4, 'chance', '蘇花公路機會', '❓', '抽幸運機會卡'),
       makeProp(8, 5, '花蓮太魯閣', 'g2', 6400, '⛰️', '世界級大理石峽谷'),
@@ -196,6 +266,29 @@ window.TCRich = window.TCRich || {};
       makeProp(3, 2, '桃園機場', 'g6', 11200, '✈️', '國門航空城樞紐'),
       makeProp(4, 2, '新北耶誕城', 'g6', 12000, '🎄', '新板特區人潮爆棚'),
       makeSpecial(4, 1, 'goto_jail', '國道擴大臨檢', '🚨', '超速違規直達看守所')
+    ],
+    branches: [
+      {
+        fromIndex: 7, // 花蓮太魯閣 (8,5)
+        toIndex: 27,  // 土城看守所 (2,5)
+        label: '中橫山脈捷徑',
+        tiles: [
+          makeProp(7, 5, '梨山果園', 'g2', 6000, '🍐', '高山蜜蘋果公路'),
+          makeSpecial(6, 5, 'points', '合歡山武嶺', '🏔️', '公路最高點 +30點', { pointsReward: 30 }),
+          makeSpecial(5, 5, 'bank', '台灣銀行南投行', '🏦', '領10%利息・存提款'),
+          makeProp(4, 5, '清境農場', 'g3', 7200, '🐑', '綿羊秀青青草原'),
+          makeProp(3, 5, '彰化鹿港', 'g4', 7800, '🏮', '百年古鎮麵茶老街')
+        ]
+      },
+      {
+        fromIndex: 13, // 屏東恆春 (6,9)
+        toIndex: 20,   // 台南安平 (3,9)
+        label: '南迴高鐵捷徑',
+        tiles: [
+          makeProp(5, 9, '屏東海生館', 'g3', 7400, '🐋', '海底隧道小白鯨'),
+          makeProp(4, 9, '岡山羊肉爐', 'g4', 7600, '🍲', '南台灣冬季溫補名街')
+        ]
+      }
     ]
   });
 
@@ -212,8 +305,8 @@ window.TCRich = window.TCRich || {};
     description: '緊鄰式台北實景街區！北起陽明山北投士林、東拓內湖南港、南經信義101大安貓空、西走萬華西門與台北車站！',
     passGoSalary: 6500,
     scenery: [
-      { type: 'mountain', gx: 4.5, gy: 3.3, label: '🏞️ 圓山基隆河岸' },
-      { type: 'park', gx: 4.8, gy: 5.2, label: '🌲 台北盆地中心' }
+      { type: 'mountain', gx: 3.5, gy: 3.5, label: '🏞️ 圓山基隆河岸' },
+      { type: 'park', gx: 6.5, gy: 5.0, label: '🌲 台北盆地中心' }
     ],
     tiles: [
       makeSpecial(2, 4, 'start', '台北車站樞紐', '🏛️', '起點！領薪 $6,500'),
@@ -222,7 +315,7 @@ window.TCRich = window.TCRich || {};
       makeProp(3, 2, '圓山花博', 'g1', 5000, '🏮', '中山北路經典地標'),
       makeProp(3, 1, '士林夜市', 'g1', 5800, '🍗', '北區夜市觀光霸主'),
       makeProp(4, 1, '陽明山竹子湖', 'g2', 6800, '🌸', '台北最高後花園'),
-      makeSpecial(5, 1, 'points', '擎天崗點數站', '💎', '無土地 +30點數', { pointsReward: 30 }),
+      makeSpecial(5, 1, 'bank', '台灣銀行台北行', '🏦', '領10%利息・存提款'),
       makeProp(5, 2, '天母豪宅區', 'g2', 9200, '🏡', '異國風情棒球場'),
       makeProp(6, 2, '內湖科學園', 'g3', 9600, '🚗', '上班必塞科技走廊'),
       makeSpecial(7, 2, 'chance', '大直美麗華機會', '❓', '摩天輪帶來好運'),
@@ -244,6 +337,20 @@ window.TCRich = window.TCRich || {};
       makeProp(1, 6, '萬華龍山寺', 'g5', 7400, '🙏', '老台北香火鼎盛古蹟'),
       makeProp(1, 5, '西門町徒步區', 'g5', 8600, '🎬', '西區流行潮牌心臟'),
       makeSpecial(1, 4, 'fate', '中正命運廣場', '⚡', '時事事件隨機爆發')
+    ],
+    branches: [
+      {
+        fromIndex: 7,  // 天母豪宅區 (5,2)
+        toIndex: 19,   // 大安森點數站 (5,8)
+        label: '中山忠孝捷徑',
+        tiles: [
+          makeProp(5, 3, '劍潭士林站', 'g2', 6600, '🚇', '北區轉乘美食樞紐'),
+          makeProp(5, 4, '華山文創園區', 'g3', 7800, '🎨', '市集展覽文青必訪'),
+          makeProp(5, 5, '忠孝敦化商圈', 'g5', 10800, '🛍️', '東區精華逛街戰區'),
+          makeSpecial(5, 6, 'bank', '台灣銀行忠孝行', '🏦', '領10%利息・存提款'),
+          makeProp(5, 7, '師大文青夜市', 'g4', 7400, '🥞', '異國美食燈籠滷味')
+        ]
+      }
     ]
   });
 
@@ -260,7 +367,7 @@ window.TCRich = window.TCRich || {};
     description: '環繞台北盆地的緊鄰新北街區！北海岸淡水野柳九份、東區平溪汐止烏來、南區板橋中永和、西區三峽新莊林口！',
     passGoSalary: 6000,
     scenery: [
-      { type: 'park', gx: 4.5, gy: 5.2, label: '🏙️ 台北盆地核心圈' }
+      { type: 'park', gx: 6.0, gy: 5.0, label: '🏙️ 台北盆地核心圈' }
     ],
     tiles: [
       makeSpecial(4, 8, 'start', '板橋新板特區', '🏛️', '起點！領薪 $6,000'),
@@ -270,7 +377,7 @@ window.TCRich = window.TCRich || {};
       makeProp(1, 7, '三峽老街', 'g2', 6200, '🥐', '金牛角百年紅磚街'),
       makeSpecial(1, 6, 'jail', '土城看守所', '🚔', '正宗土城本尊在此'),
       makeProp(1, 5, '三重蘆洲岸', 'g3', 7600, '🍜', '正宗切仔麵水岸'),
-      makeSpecial(1, 4, 'points', '八里左岸點數站', '💎', '無土地 +25點數', { pointsReward: 25 }),
+      makeSpecial(1, 4, 'bank', '台灣銀行板橋行', '🏦', '領10%利息・存提款'),
       makeProp(1, 3, '淡水漁人碼頭', 'g5', 10200, '🌅', '情人橋夕陽配阿給'),
       makeSpecial(2, 3, 'minigame', '淡水老街套圈圈', '🎮', '玩小遊戲狂賺點數'),
       makeSpecial(2, 2, 'chance', '三芝海岸機會', '❓', '北海岸幸運降臨'),
@@ -291,6 +398,20 @@ window.TCRich = window.TCRich || {};
       makeProp(6, 9, '中和烘爐地', 'g3', 8200, '🙏', '求發財金百萬夜景'),
       makeSpecial(5, 9, 'fate', '中和迷宮命運', '⚡', '在中永和迷路了嗎？'),
       makeSpecial(4, 9, 'minigame', '新北耶誕樂園', '🎮', '挑戰小遊戲賺點數')
+    ],
+    branches: [
+      {
+        fromIndex: 12, // 野柳女王頭 (4,2)
+        toIndex: 0,    // 板橋新板特區 (4,8)
+        label: '淡水河岸捷徑',
+        tiles: [
+          makeProp(4, 3, '淡水紅毛城', 'g2', 6400, '🏰', '百年古蹟夕陽山坡'),
+          makeSpecial(4, 4, 'points', '五股觀音山', '⛰️', '賞鷹步道 +25點', { pointsReward: 25 }),
+          makeProp(4, 5, '三重先嗇宮', 'g3', 7400, '🏮', '河濱公園文化地標'),
+          makeProp(4, 6, '新莊百年廟街', 'g4', 8200, '🍡', '夜市美食古早味'),
+          makeProp(4, 7, '浮洲藝術聚落', 'g3', 6800, '🎨', '河岸自行車秘境')
+        ]
+      }
     ]
   });
 
@@ -307,7 +428,7 @@ window.TCRich = window.TCRich || {};
     description: '西臨台中港高美、東倚谷關山林！緊鄰街道串聯七期歌劇院、逢甲夜市、大甲鎮瀾宮、麗寶樂園與公益路燒肉戰區！',
     passGoSalary: 6000,
     scenery: [
-      { type: 'park', gx: 5.0, gy: 5.2, label: '🎭 台中七期綠園道' },
+      { type: 'park', gx: 3.3, gy: 5.5, label: '🎭 台中七期綠園道' },
       { type: 'ocean', gx: 0.2, gy: 6.0, label: '🌊 台灣海峽' }
     ],
     tiles: [
@@ -318,7 +439,7 @@ window.TCRich = window.TCRich || {};
       makeProp(1, 8, '逢甲夜市霸主', 'g6', 12600, '🍢', '全台夜市人潮流量王'),
       makeProp(1, 7, '台中港三井', 'g4', 8800, '🎡', '海景摩天輪購物城'),
       makeProp(1, 6, '高美濕地', 'g2', 6200, '🌅', '天空之鏡風車夕陽'),
-      makeSpecial(1, 5, 'points', '清水米糕點數站', '💎', '無土地 +25點數', { pointsReward: 25 }),
+      makeSpecial(1, 5, 'bank', '台灣銀行台中行', '🏦', '領10%利息・存提款'),
       makeProp(1, 4, '大甲鎮瀾宮', 'g3', 7400, '🙏', '三月瘋媽祖酥餅'),
       makeSpecial(2, 4, 'minigame', '麗寶遊樂場', '🎮', '玩小遊戲賺點數買車'),
       makeProp(2, 3, '麗寶賽車場', 'g4', 8600, '🏎️', '后里卡丁車摩天輪'),
@@ -339,6 +460,19 @@ window.TCRich = window.TCRich || {};
       makeProp(7, 7, '審計新村文創', 'g3', 7600, '🧁', '老宿文創市集泡芙'),
       makeProp(6, 7, '公益路燒肉街', 'g5', 10400, '🥩', '屋馬茶六餐飲戰區'),
       makeSpecial(5, 7, 'stock', '七期金融證交所', '📈', '免手續費操盤台股')
+    ],
+    branches: [
+      {
+        fromIndex: 14, // 東豐單車機會 (5,2)
+        toIndex: 27,   // 七期金融證交所 (5,7)
+        label: '中港大道捷徑',
+        tiles: [
+          makeProp(5, 3, '潭雅神綠園道', 'g2', 6200, '🚲', '林蔭鐵馬自行車道'),
+          makeProp(5, 4, '洲際棒球場', 'g4', 8800, '⚾', '職棒主場熱血應援'),
+          makeProp(5, 5, '科博館植物園', 'g3', 7800, '🦕', '恐龍廳熱帶雨林館'),
+          makeProp(5, 6, '台中第二市場', 'g3', 7200, '🍜', '百年菜頭粿滷肉飯')
+        ]
+      }
     ]
   });
 
@@ -355,7 +489,7 @@ window.TCRich = window.TCRich || {};
     description: '西岸鹽田四草安平、北上關子嶺、東進玉井南科、南繞奇美與赤崁樓！滿載古都美食的全糖緊鄰街道！',
     passGoSalary: 6000,
     scenery: [
-      { type: 'park', gx: 4.5, gy: 5.5, label: '🏯 府城古都文化圈' },
+      { type: 'park', gx: 2.8, gy: 6.2, label: '🏯 府城古都文化圈' },
       { type: 'ocean', gx: 0.2, gy: 6.5, label: '🌊 台江內海' }
     ],
     tiles: [
@@ -364,7 +498,7 @@ window.TCRich = window.TCRich || {};
       makeProp(2, 8, '安平古堡老街', 'g6', 11800, '⚓', '熱蘭遮城安平豆花'),
       makeProp(1, 8, '漁光島月牙灣', 'g2', 6400, '🏖️', '夕陽森林秘境'),
       makeProp(1, 7, '四草綠色隧道', 'g1', 5400, '🛶', '台灣袖珍亞馬遜'),
-      makeSpecial(1, 6, 'points', '七股鹽山點數站', '💎', '無土地 +25點數', { pointsReward: 25 }),
+      makeSpecial(1, 6, 'bank', '台灣銀行台南行', '🏦', '領10%利息・存提款'),
       makeProp(1, 5, '井仔腳鹽田', 'g1', 5000, '🧂', '百年夕陽黃金倒影'),
       makeSpecial(2, 5, 'chance', '鹽水蜂炮機會', '❓', '衝過蜂炮財運大發'),
       makeProp(2, 4, '花園夜市地王', 'g6', 12600, '🔥', '大大武花大武花！'),
@@ -387,6 +521,20 @@ window.TCRich = window.TCRich || {};
       makeProp(6, 9, '十鼓仁糖文創', 'g3', 6800, '🥁', '百年老糖廠極限冒險'),
       makeSpecial(5, 9, 'card_shop', '藍晒圖道具工坊', '🃏', '點數買機車跑車神卡'),
       makeSpecial(4, 9, 'fate', '台南圓環命運', '⚡', '圓環轉到頭暈了嗎？')
+    ],
+    branches: [
+      {
+        fromIndex: 12, // 烏山頭點數站 (4,2)
+        toIndex: 0,    // 台南百年車站 (4,8)
+        label: '府城縱貫捷徑',
+        tiles: [
+          makeProp(4, 3, '麻豆碗粿街', 'g2', 5800, '🥣', '正宗古早味碗粿'),
+          makeProp(4, 4, '善化牛肉湯', 'g3', 7200, '🍲', '產地直送溫體牛'),
+          makeProp(4, 5, '永康文創商圈', 'g4', 8200, '🛍️', '大橋總圖人氣街區'),
+          makeSpecial(4, 6, 'points', '成大榕園站', '🌳', '百年老榕 +25點', { pointsReward: 25 }),
+          makeProp(4, 7, '台南美術館', 'g5', 9600, '🏛️', '純白碎形建築地標')
+        ]
+      }
     ]
   });
 
@@ -403,7 +551,7 @@ window.TCRich = window.TCRich || {};
     description: '北起崗山美濃佛光山、中經楠梓台積電與漢神巨蛋、南環夢時代亞洲新灣區、旗津西子灣與駁二特區！',
     passGoSalary: 6000,
     scenery: [
-      { type: 'park', gx: 4.0, gy: 5.8, label: '💙 愛河港都綠廊' },
+      { type: 'park', gx: 2.6, gy: 6.8, label: '💙 愛河港都綠廊' },
       { type: 'ocean', gx: 0.4, gy: 8.2, label: '🌊 高雄港海峽' }
     ],
     tiles: [
@@ -412,7 +560,7 @@ window.TCRich = window.TCRich || {};
       makeProp(2, 3, '楠梓台積電園', 'g6', 13000, '🔬', '半導體 S 廊帶心臟'),
       makeProp(3, 3, '橋頭糖廠', 'g1', 5000, '🍦', '五分車紅豆酵母冰'),
       makeProp(3, 2, '崗山之眼', 'g1', 4800, '🎻', '天空廊道俯瞰高雄'),
-      makeSpecial(4, 2, 'points', '田寮月世界站', '💎', '無土地 +30點數', { pointsReward: 30 }),
+      makeSpecial(4, 2, 'bank', '台灣銀行高雄行', '🏦', '領10%利息・存提款'),
       makeProp(5, 2, '美濃客家村', 'g1', 4600, '☂️', '油紙傘粄條慢活'),
       makeSpecial(6, 2, 'hospital', '高雄長庚醫院', '🏥', '路過探病 / 炸傷住院'),
       makeSpecial(6, 1, 'fate', '旗山香蕉命運', '⚡', '港都熱情風暴來襲'),
@@ -435,6 +583,21 @@ window.TCRich = window.TCRich || {};
       makeProp(1, 7, '愛河之心六合', 'g3', 7800, '💙', '木瓜牛奶夜景光廊'),
       makeSpecial(1, 6, 'goto_jail', '五福路大臨檢', '🚨', '違規直接送看守所'),
       makeSpecial(1, 5, 'tax', '高雄國稅局', '💸', '綜合所得稅繳納')
+    ],
+    branches: [
+      {
+        fromIndex: 5,  // 台灣銀行高雄行 (4,2)
+        toIndex: 20,   // 亞灣金融證交所 (4,9)
+        label: '紅線捷運捷徑',
+        tiles: [
+          makeProp(4, 3, '澄清湖球場', 'g2', 6600, '⚾', '港都熱血棒球主場'),
+          makeProp(4, 4, '巨蛋捷運商圈', 'g4', 8600, '🚇', '北高雄美食購物帶'),
+          makeProp(4, 5, '美麗島穹頂', 'g5', 10200, '🌈', '世界最美彩繪車站'),
+          makeProp(4, 6, '新堀江商圈', 'g3', 7800, '🛍️', '潮流服飾街頭小吃'),
+          makeProp(4, 7, '三多百貨特區', 'g4', 9000, '🏬', '三大百貨匯聚核心'),
+          makeProp(4, 8, '高雄展覽館', 'g5', 9800, '🏛️', '港濱波浪建築地標')
+        ]
+      }
     ]
   });
 
@@ -491,7 +654,7 @@ window.TCRich = window.TCRich || {};
     items.push(makeSpecial(0, 0, 'start', rawMap.startName || (rawMap.name + '起點'), '🏛️', '起點領薪'));
     props.forEach(function (item, idx) {
       items.push(makeProp(0, 0, item[0], item[1] || 'g1', Number(item[2]) || 6000, item[3] || '🏠', item[4] || ''));
-      if (idx === 2) items.push(makeSpecial(0, 0, 'points', '景點點數站', '💎', '無土地 +25點數', { pointsReward: 25 }));
+      if (idx === 2) items.push(makeSpecial(0, 0, 'bank', rawMap.bankName || '地方商業銀行', '🏦', '領10%利息・存提款'));
       if (idx === 5) items.push(makeSpecial(0, 0, 'minigame', '夜市遊樂場', '🎮', '玩小遊戲賺點數'));
       if (idx === 7) items.push(makeSpecial(0, 0, 'hospital', rawMap.hospitalName || '市立綜合醫院', '🏥', '探病或炸傷住院'));
       if (idx === 9) items.push(makeSpecial(0, 0, 'jail', rawMap.jailName || '看守所', '🚔', '探監或服刑'));

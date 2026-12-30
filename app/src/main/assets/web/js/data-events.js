@@ -41,6 +41,15 @@ window.TCRich = window.TCRich || {};
       desc: '直接透視對手所有手牌，自由指定搶走其中一張卡片！'
     },
     {
+      id: 'turn_card',
+      name: '轉向卡',
+      icon: '↩️',
+      category: 'move',
+      targetType: 'self',
+      pointCost: 20,
+      desc: '立刻反轉行進方向逆行地圖！繞開對手重金地段，或回頭再過銀行領 10% 利息！'
+    },
+    {
       id: 'remote_dice',
       name: '遙控骰子卡',
       icon: '🎯',
