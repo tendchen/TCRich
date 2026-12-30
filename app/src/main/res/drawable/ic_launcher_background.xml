@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Deep luxury midnight-royal gradient backdrop -->
+    <path android:pathData="M0,0h108v108h-108z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="0"
+                android:startY="0"
+                android:endX="108"
+                android:endY="108"
+                android:type="linear">
+                <item android:color="#0F172A" android:offset="0.0" />
+                <item android:color="#31105E" android:offset="0.52" />
+                <item android:color="#7C1D42" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Warm golden radial spotlight in center -->
+    <path android:pathData="M0,0h108v108h-108z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:centerX="54"
+                android:centerY="50"
+                android:gradientRadius="52"
+                android:type="radial">
+                <item android:color="#66F59E0B" android:offset="0.0" />
+                <item android:color="#22EC4899" android:offset="0.55" />
+                <item android:color="#00000000" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Festive golden sunburst rays -->
+    <path
+        android:fillColor="#18FDE047"
+        android:pathData="M54,54 L44,0 L64,0 Z" />
+    <path
+        android:fillColor="#18FDE047"
+        android:pathData="M54,54 L108,24 L108,46 Z" />
+    <path
+        android:fillColor="#18FDE047"
+        android:pathData="M54,54 L108,82 L88,108 Z" />
+    <path
+        android:fillColor="#18FDE047"
+        android:pathData="M54,54 L20,108 L0,82 Z" />
+    <path
+        android:fillColor="#18FDE047"
+        android:pathData="M54,54 L0,46 L0,24 Z" />
+
+    <!-- Subtle glowing board-tile frame ring -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#33FACC15"
+        android:strokeWidth="1.5"
+        android:pathData="M18,18 L90,18 L90,90 L18,90 Z" />
+</vector>

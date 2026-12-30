@@ -1,0 +1,672 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="description" content="台灣大富翁：台味霸主 TCRich — 台灣五都＋環島大地圖、13位可愛3D角色（含小藍龍聯名：龍龍、藍可、小英）、親子輕鬆版與經典進階版雙模式，免安裝直接開玩！" />
+  <meta name="theme-color" content="#0b1120" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta property="og:title" content="🇹🇼 台灣大富翁：台味霸主 TCRich" />
+  <meta property="og:description" content="13位可愛3D角色（含龍龍、藍可、小英）、台灣五都＋環島地圖、親子輕鬆玩與經典大富翁雙模式，手機電腦免安裝直接開戰！" />
+  <meta property="og:type" content="website" />
+  <title>台灣大富翁：台味霸主 TCRich</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <!-- ==================== HOME / START / NEW GAME / CHARACTER PICKER SCREEN ==================== -->
+  <div id="homeScreen">
+    <div class="home-container">
+
+      <!-- VIEW 1: START CHOICE LANDING SCREEN (開新遊戲 vs 載入進度) -->
+      <div id="view-start" class="home-view home-view-screen">
+        <div class="wizard-stage wizard-stage-center">
+          <div class="start-hero">
+            <div class="start-hero-emblem">🇹🇼</div>
+            <h1>台灣大富翁：台味霸主</h1>
+            <p class="start-hero-sub">
+              台灣五都＋環島大地圖・13 位可愛 3D 角色（含《小藍龍》龍龍、藍可、小英）・親子輕鬆／經典進階雙模式
+            </p>
+          </div>
+
+          <div class="start-choice-grid">
+            <button id="btnMenuNewGame" class="start-choice-card start-card-new" type="button">
+              <span class="start-choice-icon">🚀</span>
+              <span class="start-choice-body">
+                <span class="start-choice-title">開新遊戲</span>
+                <span class="start-choice-desc">一頁一頁輕鬆設定：選地圖 → 選人數 → 玩法難度 → 選 3D 角色！</span>
+                <span class="start-choice-tag">13 位可愛 3D 角色・免捲動遊戲介面</span>
+              </span>
+            </button>
+
+            <button id="btnMenuLoadGame" class="start-choice-card start-card-load" type="button">
+              <span class="start-choice-icon">📂</span>
+              <span class="start-choice-body">
+                <span class="start-choice-title">載入進度</span>
+                <span class="start-choice-desc">接續上次自動存檔、手動存檔欄位，或匯入跨裝置遊戲進度。</span>
+                <span id="startSaveBadge" class="start-choice-tag tag-cyan">檢查存檔中...</span>
+              </span>
+            </button>
+          </div>
+
+          <div class="start-secondary-row">
+            <button id="btnMenuQuickResume" class="btn btn-green hidden" type="button" style="padding:10px 18px;font-size:13.5px;border-radius:12px;">
+              ▶️ 繼續上次自動存檔
+            </button>
+            <button id="btnMenuLan" class="btn btn-cyan" type="button" style="padding:10px 16px;font-size:13px;border-radius:12px;">
+              📡 同 Wi-Fi 連線對戰
+            </button>
+            <button id="btnMenuMaps" class="btn" type="button" style="padding:10px 16px;font-size:13px;border-radius:12px;">
+              🗺️ 自訂地圖工坊
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- VIEW 2: NEW GAME STEP 1 / 5 (MAP SELECTION) -->
+      <div id="view-newgame-setup" class="home-view home-view-screen hidden">
+        <div class="subview-header">
+          <button class="btn btn-sm" data-back-home="start" type="button">← 回首頁</button>
+          <div class="subview-title">🗺️ 選擇戰場地圖</div>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <button id="btnQuickAddMap" class="btn btn-sm btn-cyan" type="button">➕ 自訂</button>
+            <span class="hud-pill hud-gold">1 / 5</span>
+          </div>
+        </div>
+
+        <div class="wizard-stage wizard-stage-fill">
+          <div class="panel-card wizard-map-panel">
+            <div class="section-title compact-title">
+              <span>↔ 左右滑動或點箭頭換地圖</span>
+              <span id="mapIndexBadge" class="hud-pill hud-gold">地圖 1 / 6</span>
+            </div>
+
+            <div class="map-carousel-wrap">
+              <button id="btnMapPrev" class="char-arrow-btn map-arrow-btn" type="button" title="上一張地圖" aria-label="上一張地圖">
+                <span>◀</span>
+              </button>
+
+              <div id="mapPreviewCard" class="map-preview-card">
+                <div class="map-preview-canvas-wrap">
+                  <canvas id="mapPreviewCanvas"></canvas>
+                  <div class="map-preview-top-overlay">
+                    <span id="mapCardBadge" class="map-badge">全台環島・28格</span>
+                    <span class="map-swipe-pill">↔ 左右滑動換地圖</span>
+                  </div>
+                </div>
+                <div class="map-preview-info">
+                  <div class="map-preview-head">
+                    <h3 id="mapCardName" class="map-card-title">🇹🇼 大台灣環島大富翁</h3>
+                    <span id="mapCardTileCount" class="map-tile-pill">28 格</span>
+                  </div>
+                  <p id="mapCardDesc" class="map-card-desc"></p>
+                  <div id="mapCardLandmarks" class="map-landmark-chips"></div>
+                </div>
+              </div>
+
+              <button id="btnMapNext" class="char-arrow-btn map-arrow-btn" type="button" title="下一張地圖" aria-label="下一張地圖">
+                <span>▶</span>
+              </button>
+            </div>
+
+            <div id="mapDotsBar" class="char-dots-bar map-dots-bar single-row-dots"></div>
+          </div>
+        </div>
+
+        <div class="wizard-nav-row">
+          <button class="btn wizard-back-btn" data-back-home="start" type="button">← 上一頁</button>
+          <button id="btnProceedPlayersSetup" class="btn btn-primary wizard-next-btn" type="button">
+            👥 下一步：選擇幾人遊戲 →
+          </button>
+        </div>
+      </div>
+
+      <!-- VIEW 2.5: NEW GAME STEP 2 / 5 (TOTAL PLAYERS, HUMAN & AI COUNTS - NO MAP BANNER) -->
+      <div id="view-newgame-players" class="home-view home-view-screen hidden">
+        <div class="subview-header">
+          <button id="btnPlayersBackTop" class="btn btn-sm" type="button">← 上一頁</button>
+          <div class="subview-title">👥 選擇幾人遊戲</div>
+          <span class="hud-pill hud-gold">2 / 5</span>
+        </div>
+
+        <div class="wizard-stage wizard-stage-center">
+          <div class="panel-card compact-card">
+            <div class="section-title compact-title">
+              <span>🎮 總參戰人數（2～8 人）</span>
+              <span id="totalPlayersBadge" class="hud-pill hud-gold">4 人局</span>
+            </div>
+            <div id="totalPlayersPills" class="player-count-pills"></div>
+            <select id="totalPlayersSelect" class="hidden" aria-hidden="true">
+              <option value="2">2</option>
+              <option value="3">3</option>
+              <option value="4" selected>4</option>
+              <option value="5">5</option>
+              <option value="6">6</option>
+              <option value="7">7</option>
+              <option value="8">8</option>
+            </select>
+          </div>
+
+          <div class="panel-card compact-card">
+            <div class="section-title compact-title">
+              <span>👤 真人玩家與 🤖 電腦人數分配</span>
+            </div>
+            <div class="player-split-grid">
+              <div class="player-stepper-card is-human">
+                <div class="stepper-label">👤 真人玩家</div>
+                <div class="stepper-sub">輪流挑選 3D 角色</div>
+                <div class="stepper-controls">
+                  <button id="btnHumanMinus" class="btn stepper-btn" type="button" aria-label="減少真人玩家">－</button>
+                  <span id="humanCountDisplay" class="stepper-value">1</span>
+                  <button id="btnHumanPlus" class="btn stepper-btn" type="button" aria-label="增加真人玩家">＋</button>
+                </div>
+              </div>
+
+              <div class="player-stepper-card is-ai">
+                <div class="stepper-label">🤖 電腦對手</div>
+                <div class="stepper-sub">可自選或隨機角色</div>
+                <div class="stepper-controls">
+                  <button id="btnAiMinus" class="btn stepper-btn" type="button" aria-label="減少電腦對手">－</button>
+                  <span id="aiCountDisplay" class="stepper-value">3</span>
+                  <button id="btnAiPlus" class="btn stepper-btn" type="button" aria-label="增加電腦對手">＋</button>
+                </div>
+              </div>
+            </div>
+
+            <div id="playerLineupSummary" class="player-lineup-summary"></div>
+            <select id="humanPlayersSelect" class="hidden" aria-hidden="true">
+              <option value="1" selected>1</option>
+              <option value="2">2</option>
+              <option value="3">3</option>
+              <option value="4">4</option>
+              <option value="5">5</option>
+              <option value="6">6</option>
+              <option value="7">7</option>
+              <option value="8">8</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="wizard-nav-row">
+          <button id="btnPlayersBackToMap" class="btn wizard-back-btn" type="button">← 上一頁</button>
+          <button id="btnProceedRulesSetup" class="btn btn-primary wizard-next-btn" type="button">
+            🎮 下一步：選擇玩法與難度 →
+          </button>
+        </div>
+      </div>
+
+      <!-- VIEW 2.8: NEW GAME STEP 3 / 5 (GAME MODE, DIFFICULTY & MATCH LENGTH) -->
+      <div id="view-newgame-rules" class="home-view home-view-screen hidden">
+        <div class="subview-header">
+          <button id="btnRulesBackTop" class="btn btn-sm" type="button">← 上一頁</button>
+          <div class="subview-title">🎮 選擇玩法與難度</div>
+          <span class="hud-pill hud-gold">3 / 5</span>
+        </div>
+
+        <div class="wizard-stage wizard-stage-center">
+          <div class="panel-card compact-card">
+            <div class="section-title compact-title">
+              <span>🧸 玩法複雜度</span>
+              <span class="muted-note">遊戲中可隨時切換</span>
+            </div>
+            <div class="mode-choice-grid">
+              <button id="btnModeSimple" class="mode-choice-card is-simple active" type="button">
+                <span class="mode-choice-top">
+                  <span class="mode-choice-title">🧸 輕鬆簡單版</span>
+                  <span class="mode-choice-badge">親子推薦</span>
+                </span>
+                <span class="mode-choice-desc">
+                  擲骰 → 買地蓋房 → 收過路費！隱藏股市、樂透與神明，保留 5 張最好懂的卡片。
+                </span>
+              </button>
+              <button id="btnModeClassic" class="mode-choice-card is-classic" type="button">
+                <span class="mode-choice-top">
+                  <span class="mode-choice-title">🏆 經典進階版</span>
+                  <span class="mode-choice-badge badge-classic">完整大富翁</span>
+                </span>
+                <span class="mode-choice-desc">
+                  台股翻紅翻黑、樂透、13 張道具卡、機車跑車、神明附身與同區連鎖加倍收租。
+                </span>
+              </button>
+            </div>
+          </div>
+
+          <div class="panel-card compact-card">
+            <div class="section-title compact-title">
+              <span>🤖 電腦 AI 難度</span>
+            </div>
+            <div id="difficultyPills" class="rule-pills-grid">
+              <button class="rule-pill-btn active" type="button" data-diff="easy">
+                <span class="rule-pill-main">🌱 輕鬆休閒</span>
+                <span class="rule-pill-sub">小朋友友善</span>
+              </button>
+              <button class="rule-pill-btn" type="button" data-diff="normal">
+                <span class="rule-pill-main">⚖️ 標準挑戰</span>
+                <span class="rule-pill-sub">攻守平衡</span>
+              </button>
+              <button class="rule-pill-btn" type="button" data-diff="hard">
+                <span class="rule-pill-main">🔥 困難老手</span>
+                <span class="rule-pill-sub">積極搶地</span>
+              </button>
+              <button class="rule-pill-btn" type="button" data-diff="master">
+                <span class="rule-pill-main">👑 霸主地獄</span>
+                <span class="rule-pill-sub">全力戰術</span>
+              </button>
+            </div>
+            <select id="difficultySelect" class="hidden" aria-hidden="true">
+              <option value="easy" selected>輕鬆休閒</option>
+              <option value="normal">標準挑戰</option>
+              <option value="hard">困難老手</option>
+              <option value="master">霸主地獄</option>
+            </select>
+          </div>
+
+          <div class="panel-card compact-card">
+            <div class="section-title compact-title">
+              <span>⏱️ 比賽節奏局數</span>
+            </div>
+            <div id="presetPills" class="rule-pills-grid">
+              <button class="rule-pill-btn active" type="button" data-preset="simple">
+                <span class="rule-pill-main">🧸 親子輕鬆</span>
+                <span class="rule-pill-sub">20回・$12萬</span>
+              </button>
+              <button class="rule-pill-btn" type="button" data-preset="fast">
+                <span class="rule-pill-main">⚡ 極速對戰</span>
+                <span class="rule-pill-sub">25回・$15萬</span>
+              </button>
+              <button class="rule-pill-btn" type="button" data-preset="standard">
+                <span class="rule-pill-main">🏆 標準對局</span>
+                <span class="rule-pill-sub">40回・$24萬</span>
+              </button>
+              <button class="rule-pill-btn" type="button" data-preset="epic">
+                <span class="rule-pill-main">👑 霸主長局</span>
+                <span class="rule-pill-sub">55回・$36萬</span>
+              </button>
+            </div>
+            <select id="presetSelect" class="hidden" aria-hidden="true">
+              <option value="simple" selected>親子輕鬆局</option>
+              <option value="fast">極速局</option>
+              <option value="standard">標準局</option>
+              <option value="epic">霸主局</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="wizard-nav-row">
+          <button id="btnRulesBackToPlayers" class="btn wizard-back-btn" type="button">← 上一頁</button>
+          <button id="btnProceedCharPick" class="btn btn-primary wizard-next-btn" type="button">
+            🎭 下一步：挑選 3D 特色角色 →
+          </button>
+        </div>
+      </div>
+
+      <!-- VIEW 3: NEW GAME STEP 4 / 5 (INTERACTIVE 360° 3D CHARACTER CARD SHOWCASE) -->
+      <div id="view-char-picker" class="home-view home-view-screen hidden">
+        <div class="subview-header">
+          <div style="display:flex;gap:6px;align-items:center;">
+            <button id="btnBackToSetup" class="btn btn-sm" type="button">← 上一頁</button>
+            <button id="btnRepickPrevPlayer" class="btn btn-sm btn-cyan hidden" type="button">🎮 回玩法頁</button>
+          </div>
+          <div id="charPickPrompt" class="subview-title">🎭 挑選 3D 角色</div>
+          <span id="charIndexBadge" class="hud-pill hud-gold">4/5・1/13</span>
+        </div>
+
+        <div id="pickedPlayersBar" class="picked-players-bar single-row-dots"></div>
+        <div id="charAiQuickRow" class="char-ai-quick-row hidden">
+          <button id="btnAiRandomOne" class="btn btn-sm btn-cyan" type="button">🎲 這位電腦隨機</button>
+          <button id="btnAiRandomAll" class="btn btn-sm btn-green" type="button">⚡ 剩下電腦全隨機 → 確認頁</button>
+        </div>
+
+        <!-- Character Card Showcase with Left ◀ & Right ▶ Switch Arrows -->
+        <div class="wizard-stage wizard-stage-fill">
+          <div class="char-showcase-wrap">
+            <button id="btnCharPrev" class="char-arrow-btn" type="button" title="切換到前一個特色人物" aria-label="前一個特色人物">
+              <span>◀</span>
+            </button>
+
+            <div id="charShowcaseCard" class="char-showcase-card">
+              <!-- LEFT HALF: 360° Interactive Rotatable 3D Figurine -->
+              <div class="char-3d-stage">
+                <div class="char-3d-badge">🖐 拖曳 360° 旋轉</div>
+                <div class="char-3d-canvas-wrap">
+                  <canvas id="char3dCanvas"></canvas>
+                </div>
+                <div class="char-angle-bar">
+                  <button id="btnAngleFront" class="btn btn-sm" type="button">正面</button>
+                  <button id="btnAngleSide" class="btn btn-sm" type="button">側面</button>
+                  <button id="btnAngleBack" class="btn btn-sm" type="button">背面</button>
+                  <button id="btnAngleSpin" class="btn btn-sm btn-active" type="button">🔄 轉</button>
+                </div>
+              </div>
+
+              <!-- RIGHT HALF: Character Specialty & Description Panel -->
+              <div class="char-info-panel">
+                <div class="char-info-head">
+                  <div>
+                    <span id="charCardTitle" class="char-title-pill">竹科肝帝</span>
+                    <h2 id="charCardName" class="char-card-name">💻 工程師阿明</h2>
+                  </div>
+                  <div class="char-head-right">
+                    <span class="char-swipe-hint">↔ 左右滑換角</span>
+                    <span id="charTakenBadge" class="char-taken-badge hidden">已選取</span>
+                  </div>
+                </div>
+
+                <div class="char-quote-row">
+                  <div id="charCardQuote" class="char-quote-text">「年薪三百萬只是基本，肝還在就能買房！」</div>
+                  <button id="btnPreviewVoice" class="btn btn-sm btn-cyan" type="button" title="試聽角色語音">🔊 語音</button>
+                </div>
+
+                <div class="char-skill-box">
+                  <div class="char-skill-head">
+                    <span class="char-skill-label">✨ 專屬特色技能</span>
+                    <b id="charCardSkillName" class="char-skill-name">分紅入帳</b>
+                  </div>
+                  <div id="charCardSkillDesc" class="char-skill-desc"></div>
+                </div>
+
+                <div id="charCardTraits" class="char-traits-box"></div>
+
+                <div class="char-confirm-row">
+                  <div class="char-name-input-wrap">
+                    <label id="charNameLabel" for="charPlayerNameInput">玩家暱稱</label>
+                    <input id="charPlayerNameInput" class="input-field" type="text" maxlength="12" placeholder="輸入玩家名稱" />
+                  </div>
+                  <button id="btnConfirmCharPick" class="btn btn-primary char-confirm-btn" type="button">
+                    ✅ 確認角色 →
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <button id="btnCharNext" class="char-arrow-btn" type="button" title="切換到下一個特色人物" aria-label="下一個特色人物">
+              <span>▶</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Bottom Character Quick Switch Single-Row Strip -->
+        <div id="charDotsBar" class="char-dots-bar single-row-dots"></div>
+      </div>
+
+      <!-- VIEW 3.5: NEW GAME STEP 5 / 5 (FINAL SETTINGS SUMMARY & CONFIRMATION) -->
+      <div id="view-setup-confirm" class="home-view home-view-screen hidden">
+        <div class="subview-header">
+          <button id="btnConfirmBackTop" class="btn btn-sm" type="button">← 上一頁</button>
+          <div class="subview-title">✅ 確認開局設定</div>
+          <span class="hud-pill hud-gold">5 / 5</span>
+        </div>
+
+        <div class="wizard-stage wizard-stage-center">
+          <div class="confirm-prompt-banner">
+            📋 請確認以下所有設定是否正確？（點選任一項目可直接回去修改）
+          </div>
+
+          <div id="confirmSettingsGrid" class="confirm-settings-grid"></div>
+
+          <div class="panel-card compact-card confirm-roster-card">
+            <div class="section-title compact-title">
+              <span id="confirmRosterTitle">👥 參戰角色陣容</span>
+              <button id="btnConfirmEditChars" class="btn btn-sm btn-cyan" type="button">🎭 重新選角</button>
+            </div>
+            <div id="confirmRosterGrid" class="confirm-roster-grid"></div>
+          </div>
+        </div>
+
+        <div class="wizard-nav-row">
+          <button id="btnConfirmBackToChars" class="btn wizard-back-btn" type="button">← 上一頁</button>
+          <button id="btnFinalStartGame" class="btn btn-primary wizard-next-btn confirm-launch-btn" type="button">
+            🚀 確認正確，開始遊戲！
+          </button>
+        </div>
+      </div>
+
+      <!-- VIEW 4: WI-FI LAN MULTIPLAYER -->
+      <div id="tab-lan" class="home-view hidden">
+        <div class="subview-header">
+          <button class="btn btn-sm" data-back-home="start" type="button">← 返回首頁</button>
+          <div class="subview-title">📡 同 Wi-Fi 區域網路連線對戰</div>
+          <span id="lanMyIpBadge" class="hud-pill" style="color:#38bdf8;">偵測中...</span>
+        </div>
+
+        <div class="panel-card">
+          <div class="section-title">
+            <span>📡 同 Wi-Fi 對戰大廳（支援 Android App 互連與網頁版跨平台加入！）</span>
+          </div>
+          <div class="config-row" style="margin-bottom:12px;">
+            <div class="config-group">
+              <label>你的連線暱稱</label>
+              <input id="lanNameInput" class="input-field" value="台灣大亨" maxlength="12" />
+            </div>
+            <div class="config-group">
+              <label>選擇參戰角色</label>
+              <select id="lanCharSelect" class="input-field"></select>
+            </div>
+            <div class="config-group">
+              <label>房間名稱（開房用）</label>
+              <input id="lanRoomNameInput" class="input-field" value="台味霸主歡樂房" maxlength="16" />
+            </div>
+          </div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+            <button id="btnCreateLanRoom" class="btn btn-primary" type="button">🏠 建立 Wi-Fi 房間（當房主）</button>
+            <button id="btnRefreshLan" class="btn btn-cyan" type="button">🔍 重新掃描同 Wi-Fi 房間</button>
+          </div>
+        </div>
+
+        <!-- Active Room Panel (shown when hosting or joined) -->
+        <div id="lanActiveRoomCard" class="panel-card hidden" style="border-color:#facc15;">
+          <div class="section-title">
+            <span id="lanRoomTitleDisplay">🏠 房間大廳</span>
+            <button id="btnLeaveLanRoom" class="btn btn-sm btn-danger" type="button">離開房間</button>
+          </div>
+          <div id="lanShareBanner" style="background:rgba(14,165,233,0.16);border:1px solid #38bdf8;border-radius:10px;padding:10px;margin-bottom:10px;font-size:13px;"></div>
+          <div id="lanRoomPlayersList" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;"></div>
+          <div id="lanHostControls" class="hidden" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+            <select id="lanTotalPlayersSelect" class="input-field" style="width:auto;">
+              <option value="4" selected>總計 4 人（空位電腦代管）</option>
+              <option value="6">總計 6 人（空位電腦代管）</option>
+              <option value="8">總計 8 人（空位電腦代管）</option>
+            </select>
+            <button id="btnStartLanGame" class="btn btn-primary" type="button">🚀 房主開始連線對戰！</button>
+          </div>
+        </div>
+
+        <!-- Discovered Rooms on Same Wi-Fi -->
+        <div class="panel-card">
+          <div class="section-title">
+            <span>📶 相同 Wi-Fi 自動偵測到的房間</span>
+          </div>
+          <div id="lanDiscoveredList" style="font-size:13px;color:#94a3b8;">
+            正在搜尋同一個 Wi-Fi 下的《台灣大富翁》房間...
+          </div>
+        </div>
+
+        <!-- Manual IP Join -->
+        <div class="panel-card">
+          <div class="section-title"><span>🔗 手動輸入房主 IP / 網址加入（網頁版與跨裝置必備）</span></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <input id="lanManualIpInput" class="input-field" style="flex:1;min-width:200px;" placeholder="例如：192.168.1.50:8765" />
+            <button id="btnJoinManualIp" class="btn btn-green" type="button">⚡ 立即連線加入</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- VIEW 5: LOAD / SAVE MANAGEMENT -->
+      <div id="tab-saves" class="home-view hidden">
+        <div class="subview-header">
+          <button class="btn btn-sm" data-back-home="start" type="button">← 返回首頁</button>
+          <div class="subview-title">📂 載入遊戲進度與存檔管理</div>
+          <button id="btnQuickResume" class="btn btn-sm btn-green hidden" type="button">▶️ 快速繼續自動存檔</button>
+        </div>
+
+        <div class="panel-card">
+          <div class="section-title">
+            <span>💾 本機存檔欄位（Android 與網頁版皆可存檔／匯出跨裝置載回）</span>
+            <label class="btn btn-sm btn-cyan" style="cursor:pointer;">
+              📂 匯入 .json 存檔
+              <input id="homeImportSaveFile" type="file" accept=".json" style="display:none;" />
+            </label>
+          </div>
+          <div id="homeSaveSlotsList"></div>
+        </div>
+      </div>
+
+      <!-- VIEW 6: CUSTOM MAPS WORKSHOP -->
+      <div id="tab-maps" class="home-view hidden">
+        <div class="subview-header">
+          <button class="btn btn-sm" data-back-home="start" type="button">← 返回首頁</button>
+          <div class="subview-title">🗺️ 自訂地圖工坊（隨時新增台灣各地圖）</div>
+          <span class="hud-pill">JSON 擴充</span>
+        </div>
+
+        <div class="panel-card">
+          <div class="section-title">
+            <span>🗺️ 隨時新增地圖（JSON 自訂地圖工坊）</span>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button id="btnLoadTaoyuanSample" class="btn btn-sm btn-green" type="button">✨ 一鍵載入「桃園市」範例地圖</button>
+              <button id="btnDownloadMapTemplate" class="btn btn-sm btn-cyan" type="button">⬇️ 下載地圖 JSON 範本</button>
+              <label class="btn btn-sm btn-primary" style="cursor:pointer;">
+                📂 匯入地圖 .json
+                <input id="importMapFileInput" type="file" accept=".json" style="display:none;" />
+              </label>
+            </div>
+          </div>
+          <p style="font-size:12px;color:#cbd5e1;margin-top:0;">
+            你可以隨時修改下方 JSON（只需填入 18 個在地地標 `props` 即可自動生成 28 格完整地圖），按下「儲存並加入地圖列表」即可立即開玩！
+          </p>
+          <textarea id="customMapJsonEditor" class="input-field" style="width:100%;height:220px;font-family:monospace;font-size:12px;"></textarea>
+          <div style="display:flex;gap:8px;margin-top:10px;justify-content:flex-end;">
+            <button id="btnSaveCustomMapJson" class="btn btn-primary" type="button">💾 儲存並加入地圖列表</button>
+          </div>
+          <div id="customMapsManageList" style="margin-top:14px;"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== ACTIVE GAME SCREEN (RICHMAN 4/11 LANDSCAPE) ==================== -->
+  <div id="gameScreen" class="hidden">
+    <div class="top-hud">
+      <div class="hud-left">
+        <span id="hudMapName" class="hud-pill hud-gold">🇹🇼 大台灣</span>
+        <span id="hudRoundInfo" class="hud-pill">R1/40</span>
+        <span id="hudModePill" class="hud-pill simple-only" style="background:rgba(16,185,129,0.25);color:#a7f3d0;border-color:#34d399;">🧸 輕鬆版</span>
+        <button id="hudLotteryPill" class="hud-pill hud-lotto-btn classic-only" title="點擊購買台灣大樂透號碼！">🎰 樂透 $12,000</button>
+        <span id="hudInflation" class="hud-pill hidden classic-only" style="background:rgba(225,29,72,0.35);color:#fda4af;border-color:#f43f5e;">🔥 通膨 x1.25</span>
+        <span id="hudNetBadge" class="hud-pill hidden" style="background:rgba(16,185,129,0.25);color:#6ee7b7;">📡 連線</span>
+      </div>
+      <div id="hudNewsTicker" class="hud-news-ticker classic-only" title="台味財經新聞台">📺 歡迎來到台灣大富翁！</div>
+      <div class="hud-right">
+        <button id="btnTopRankings" class="btn btn-sm btn-primary" title="查詢所有玩家資產、排名、土地與房產">🏆 排行</button>
+        <button id="btnOpenSettings" class="btn btn-sm btn-cyan" title="開啟遊戲設定（模式、難度、託管、電腦改真人、結束遊戲）">⚙️ 設定</button>
+        <button id="btnPauseToggle" class="btn btn-sm" title="暫停/繼續">⏸️</button>
+        <button id="btnAiTakeover" class="btn btn-sm classic-only" title="電腦代管">🤖</button>
+        <button id="btnSpeedToggle" class="btn btn-sm" title="遊戲節奏速度">⏩ 1x</button>
+        <button id="btnVoiceToggle" class="btn btn-sm btn-active" title="語音開關">🗣️</button>
+        <button id="btnSfxToggle" class="btn btn-sm btn-active" title="音效開關">🔊</button>
+        <button id="btnOpenSaveModal" class="btn btn-sm btn-cyan classic-only" title="儲存/讀取進度">💾</button>
+        <button id="btnBackHome" class="btn btn-sm btn-danger" title="結束遊戲 / 返回主選單">🏠</button>
+      </div>
+    </div>
+
+    <div class="game-stage">
+      <div class="board-wrapper">
+        <canvas id="boardCanvas"></canvas>
+
+        <!-- Animated Character Dialogue Speech Bubble -->
+        <div id="speechBubble" class="speech-bubble hidden">
+          <img id="sbAvatar" src="" alt="" />
+          <div>
+            <div id="sbName" class="sb-name"></div>
+            <div id="sbText" class="sb-text"></div>
+          </div>
+        </div>
+
+        <!-- Clear Action / Event Story Banner -->
+        <div id="eventBanner" class="event-banner hidden"></div>
+
+        <!-- Upcoming Dice-Range Path & Toll Preview Strip -->
+        <div id="pathPreviewBar" class="path-preview-bar hidden"></div>
+
+        <!-- Camera Pan/Zoom/Follow Floating Controls -->
+        <div class="cam-controls">
+          <button id="btnCamZoomIn" class="btn btn-sm" title="放大地圖">➕</button>
+          <button id="btnCamZoomOut" class="btn btn-sm" title="縮小看全區地形">➖</button>
+          <button id="btnCamFollow" class="btn btn-sm btn-cyan" title="鏡頭回到目前人物">📍人物</button>
+        </div>
+
+        <!-- Card Target Selection Banner -->
+        <div id="targetBanner" class="target-banner hidden">
+          <span id="targetBannerText">請點擊地圖上閃爍的格位！</span>
+          <button id="btnCancelTarget" class="btn btn-sm">取消</button>
+        </div>
+
+        <!-- Pause Overlay -->
+        <div id="pauseOverlay" class="pause-overlay hidden">
+          <h2 style="margin:0;color:#facc15;">⏸️ 遊戲已暫停</h2>
+          <p style="margin:0;color:#cbd5e1;font-size:13px;">你可以先去喝口水，或進入設定調整模式、難度與角色託管！</p>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center;">
+            <button id="btnResumeOverlay" class="btn btn-primary">▶️ 繼續遊戲</button>
+            <button id="btnOverlaySettings" class="btn btn-cyan">⚙️ 遊戲設定</button>
+            <button id="btnOverlaySave" class="btn btn-green">💾 儲存進度</button>
+            <button id="btnOverlayEndGame" class="btn btn-danger">🚪 結束遊戲</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Richman 4/11 Active-Turn Player Dashboard -->
+      <div class="side-panel">
+        <!-- ONLY Shows Currently Acting Player's Dedicated Richman Profile Card! -->
+        <div id="activeTurnCard" class="active-turn-card"></div>
+
+        <div class="action-dock">
+          <div id="turnGuideHint" class="turn-guide-hint simple-only"></div>
+          <!-- Dice Count & Vehicle Selector (1=走路, 2=騎機車, 3=開車) -->
+          <div class="dice-vehicle-row classic-only">
+            <button id="btnDice1" class="btn btn-sm dice-opt btn-active">🚶 1骰</button>
+            <button id="btnDice2" class="btn btn-sm dice-opt">🛵 2骰</button>
+            <button id="btnDice3" class="btn btn-sm dice-opt">🚗 3骰</button>
+          </div>
+          <div style="display:flex;gap:5px;">
+            <button id="btnRollDice" class="btn btn-primary roll-btn-main">🎲 擲骰子！</button>
+            <button id="btnStepBoost" class="btn btn-cyan hidden" title="外送特攻阿凱專屬技能：本回合額外+1步">🛵+1</button>
+            <button id="btnPayBail" class="btn btn-green hidden">🔓 交保</button>
+            <button id="btnPayMedical" class="btn btn-green hidden">💊 出院</button>
+          </div>
+          <div class="richman-cmd-grid">
+            <button id="btnOpenRankings" class="btn btn-sm btn-gold">🏆 資產排行</button>
+            <button id="btnOpenCards" class="btn btn-sm btn-cyan">🃏 道具卡(<span id="cardCountBadge">0</span>/8)</button>
+            <button id="btnSimpleHelp" class="btn btn-sm btn-green simple-only" type="button">❓ 怎麼玩</button>
+            <button id="btnOpenPointsShop" class="btn btn-sm btn-green classic-only">🛒 點數店(<span id="myPointsBadge">30</span>)</button>
+            <button id="btnOpenStock" class="btn btn-sm btn-danger classic-only">📈 台股行情</button>
+            <button id="btnOpenLottery" class="btn btn-sm btn-purple classic-only">🎰 大樂透</button>
+            <button id="btnToggleLog" class="btn btn-sm classic-only">📜 戰報</button>
+          </div>
+          <div id="emoteBar" class="emote-bar"></div>
+        </div>
+
+        <div id="logBox" class="log-box classic-only"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL CONTAINER ==================== -->
+  <div id="modalBackdrop" class="modal-backdrop hidden">
+    <div id="modalBox" class="modal-box"></div>
+  </div>
+
+  <!-- Scripts loaded sequentially for 100% file:// and WebView compatibility -->
+  <script src="js/data-characters.js"></script>
+  <script src="js/data-events.js"></script>
+  <script src="js/data-maps.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/engine.js"></script>
+  <script src="js/minigames.js"></script>
+  <script src="js/renderer.js"></script>
+  <script src="js/char3d.js"></script>
+  <script src="js/multiplayer.js"></script>
+  <script src="js/ui.js"></script>
+</body>
+</html>

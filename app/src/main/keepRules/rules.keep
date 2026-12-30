@@ -1,0 +1,4 @@
+# Keep WebView JavascriptInterface methods for AndroidBridge
+-keepclassmembers class com.tendchen.myrich.AndroidBridge {
+    @android.webkit.JavascriptInterface <methods>;
+}
