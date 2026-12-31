@@ -47,7 +47,7 @@ window.TCRich = window.TCRich || {};
       category: 'move',
       targetType: 'self',
       pointCost: 20,
-      desc: '立刻反轉行進方向逆行地圖！繞開對手重金地段，或回頭再過銀行領 10% 利息！'
+      desc: '立刻反轉行進方向逆行地圖！繞開對手重金地段，或回頭停在銀行多領 5% 利息！'
     },
     {
       id: 'remote_dice',

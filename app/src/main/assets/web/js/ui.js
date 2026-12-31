@@ -1990,10 +1990,13 @@ window.TCRich = window.TCRich || {};
       function renderBankView(flashMsg) {
         const cash = Math.round(player.cash || 0);
         const dep = Math.round(player.bankDeposit || 0);
-        const nextInterest = Math.round(dep * 0.10);
-        const interestBanner = interestInfo && interestInfo.interest > 0
-          ? `<div class="bank-interest-banner">🎉 經過銀行自動領取存款 10% 利息：<b>+${E.formatMoney(interestInfo.interest)}</b> 已入帳！</div>`
-          : `<div class="bank-interest-banner is-tip">💡 把多餘現金存進銀行，每次經過自動領 <b>10% 利息</b>！</div>`;
+        const weeklyInterest = Math.round(dep * 0.05);
+        const isStopped = !!(interestInfo && interestInfo.isStopped);
+        const interestBanner = isStopped && interestInfo.interest > 0
+          ? `<div class="bank-interest-banner">🍀 <b>運氣真好！停在銀行多領 5% 利息：+${E.formatMoney(interestInfo.interest)}</b> 已直接入帳！</div>`
+          : (isStopped
+            ? `<div class="bank-interest-banner is-tip">🍀 運氣真好停在銀行！現在存錢，每週發 <b>5% 利息</b>，停在銀行還能再多領 <b>5%</b> 喔！</div>`
+            : `<div class="bank-interest-banner is-tip">🏦 經過銀行可現場存提款！銀行<b>每週（每 7 回合）加發 5% 利息</b>，剛好停在銀行再多領 <b>5%</b>！</div>`);
         const statusNotice = flashMsg
           ? `<div style="font-size:12.5px;color:#4ade80;font-weight:800;text-align:center;margin-bottom:8px;">${flashMsg}</div>`
           : '';
@@ -2004,7 +2007,7 @@ window.TCRich = window.TCRich || {};
         showModal(`
           <div class="modal-header">
             <h3>🏦 ${bankTile ? bankTile.name : '台灣銀行'}</h3>
-            <span class="hud-pill" style="border-color:#facc15;color:#fde047;">利率 10%</span>
+            <span class="hud-pill" style="border-color:#facc15;color:#fde047;">每週 5% 利息</span>
           </div>
           ${interestBanner}
           ${statusNotice}
@@ -2016,7 +2019,7 @@ window.TCRich = window.TCRich || {};
             <div class="bank-bal-card is-deposit">
               <div class="bank-bal-label">🏦 銀行存款</div>
               <div class="bank-bal-val" style="color:#facc15;">${E.formatMoney(dep)}</div>
-              <div class="bank-bal-sub">下次經過可領息 +${E.formatMoney(nextInterest)}</div>
+              <div class="bank-bal-sub">每週領息 +${E.formatMoney(weeklyInterest)}（停格再+5%）</div>
             </div>
           </div>
 
@@ -2131,26 +2134,48 @@ window.TCRich = window.TCRich || {};
         E.addLog(state, '💰 ' + player.name + ' 經過起點領薪 ' + E.formatMoney(sal) + ' 與 +10 點數！', '#4ade80');
       }
 
-      // Passed or Landed on Bank -> Receive 10% Deposit Interest & Open Deposit/Withdraw Counter!
+      // Passed or Landed on Bank -> Deposit/Withdraw; if STOPPED right on Bank, immediately award lucky +5% bonus interest!
       const curTile = state.tiles[player.pos];
       if (curTile && curTile.type === 'bank') {
-        const intInfo = E.applyBankInterest(state, player.index);
-        if (intInfo.interest > 0) {
-          A.play('coin');
+        const isStoppedOnBank = (moved === totalSteps);
+        let bankVisitInfo = { isStopped: isStoppedOnBank, interest: 0 };
+        if (isStoppedOnBank) {
+          const intInfo = E.applyBankStopBonusInterest(state, player.index);
+          bankVisitInfo.interest = intInfo.interest || 0;
+          A.play(intInfo.interest > 0 ? 'win' : 'coin');
           R.spawnParticles('coins', player.pos);
-          R.addFloatingText('🏦 利息 +' + E.formatMoney(intInfo.interest), player.pos, '#facc15');
-          showEventBanner('🏦 ' + player.name + ' 經過銀行！領取存款 10% 利息 +' + E.formatMoney(intInfo.interest) + '！');
+          R.addFloatingText(
+            intInfo.interest > 0 ? ('🍀 停銀行+5%息 +' + E.formatMoney(intInfo.interest)) : '🍀 運氣真好停在銀行！',
+            player.pos,
+            '#facc15'
+          );
+          if (R.playEventAnimation) {
+            R.playEventAnimation('bank_lucky', {
+              label: '🍀 運氣真好！停在銀行多領 5% 利息！',
+              sublabel: intInfo.interest > 0
+                ? (player.name + ' 立即入帳 +' + E.formatMoney(intInfo.interest) + '（存款 ' + E.formatMoney(intInfo.newDeposit) + '）')
+                : (player.name + ' 快把現金存進銀行，每週領 5% 停格再領 5%！'),
+              tileIndex: player.pos
+            });
+          }
+          showEventBanner(
+            intInfo.interest > 0
+              ? ('🍀 運氣真好！' + player.name + ' 停在銀行多領 5% 利息 +' + E.formatMoney(intInfo.interest) + '！')
+              : ('🍀 運氣真好！' + player.name + ' 剛好停在銀行，快存入現金領利息！')
+          );
         } else {
-          showEventBanner('🏦 ' + player.name + ' 經過銀行！可存款領取 10% 利息！');
+          A.play('click');
+          showEventBanner('🏦 ' + player.name + ' 經過銀行！可現場存款與提款（每週發 5% 利息，停格再多領 5%！）');
         }
         broadcastIfHost();
         syncUI();
 
         const isLocalHuman = !E.isControlledByAI(player) && (!MP.isOnline() || player.peerId === MP.getPeerId());
         if (isLocalHuman) {
-          await delay(Math.round(320 / speedFactor()));
-          await openBankModalAsync(player, curTile, intInfo, totalSteps - moved);
+          await delay(Math.round((isStoppedOnBank ? 950 : 320) / speedFactor()));
+          await openBankModalAsync(player, curTile, bankVisitInfo, totalSteps - moved);
         } else {
+          if (isStoppedOnBank) await delay(Math.round(950 / speedFactor()));
           const aiBank = E.aiHandleBankVisit(state, player.index);
           if (aiBank.action === 'deposit') {
             R.addFloatingText('🏦 存入 ' + E.formatMoney(aiBank.amount), player.pos, '#4ade80');
@@ -2287,8 +2312,13 @@ window.TCRich = window.TCRich || {};
     if (res.banner) showEventBanner(res.banner);
     if (res.sfx) A.play(res.sfx);
     if (res.particle) R.spawnParticles(res.particle, res.tileIndex);
-    if (accept && res.sfx === 'build' && R.playEventAnimation) {
-      R.playEventAnimation('build', { label: res.banner || '🏗️ 工程完工！', tileIndex: res.tileIndex });
+    if (accept && res.animKind && R.playEventAnimation) {
+      R.playEventAnimation(res.animKind, {
+        label: res.banner || (res.animKind === 'buy_land' ? '📜 買地成交！' : '🏗️ 工程完工！'),
+        tileIndex: res.tileIndex,
+        tileName: res.tileName,
+        ownerColor: res.ownerColor
+      });
     }
     broadcastIfHost();
     syncUI();
@@ -2316,6 +2346,32 @@ window.TCRich = window.TCRich || {};
     if (adv.gameOver) {
       turnLock = false;
       return;
+    }
+
+    // Weekly Bank Interest Payout (+5% every 7 rounds for all players with bank deposits!)
+    if (adv.weeklyBankInterest && adv.weeklyBankInterest.payouts && adv.weeklyBankInterest.payouts.length > 0) {
+      const wb = adv.weeklyBankInterest;
+      const summaryStr = wb.payouts.map(function (it) {
+        return it.name + ' +' + E.formatMoney(it.interest);
+      }).join('、');
+      A.play('coin');
+      wb.payouts.forEach(function (it) {
+        const pl = state.players[it.playerIndex];
+        if (pl) {
+          R.spawnParticles('coins', pl.pos);
+          R.addFloatingText('🏦 週息 +' + E.formatMoney(it.interest), pl.pos, '#facc15');
+        }
+      });
+      if (R.playEventAnimation) {
+        R.playEventAnimation('bank_weekly', {
+          label: '🏦 第 ' + wb.weekNumber + ' 週銀行結息！加發 5% 利息！',
+          sublabel: summaryStr
+        });
+      }
+      const wkMsg = '🏦 第 ' + wb.weekNumber + ' 週銀行發息囉！全員存款加發 5% 利息：' + summaryStr + '！';
+      showEventBanner(wkMsg);
+      syncUI();
+      await A.speakAndWait('第' + wb.weekNumber + '週銀行發利息囉！所有存款自動加發百分之五利息！', { pitch: 1.1, rate: 1.08 }, speedFactor());
     }
 
     // Classic Richman 4 Lottery Draw Announcement!
@@ -3192,7 +3248,7 @@ window.TCRich = window.TCRich || {};
         }
       }
     } else if (tile.type === 'bank') {
-      body += `<div style="color:#facc15;font-weight:800;">🏦 台灣銀行：經過或停留此格時，自動領取銀行存款 10% 利息，還可現場存款與提款！</div>`;
+      body += `<div style="color:#facc15;font-weight:800;">🏦 台灣銀行：銀行存款每週（每 7 回合）自動加發 5% 利息！經過或停留此格皆可存提款，剛好停在銀行更可立即多領 5% 幸運利息！</div>`;
     } else if (tile.type === 'hospital') {
       body += `<div style="color:#34d399;font-weight:800;">🏥 醫院病房：被地雷或飛彈炸傷會送來住院 2 回合，可靜養或繳 $2,500 立即出院！</div>`;
     } else if (tile.type === 'points') {

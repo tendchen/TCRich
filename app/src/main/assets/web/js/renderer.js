@@ -735,7 +735,7 @@ window.TCRich = window.TCRich || {};
     ctx.fillStyle = tile.type === 'start' ? '#78350f' : 'rgba(255,255,255,0.95)';
     ctx.fillText('#' + (tile.index + 1), x + 8, y + 13);
 
-    // Top-right Badge (Bank 10% Interest OR Property Ownership)
+    // Top-right Badge (Bank Weekly 5% Interest OR Property Ownership)
     if (tile.type === 'bank') {
       const shimmer = 0.8 + 0.2 * Math.sin(now / 260);
       roundRectPath(ctx, x + w - 58, y + 3.5, 53, 18, 6);
@@ -744,10 +744,10 @@ window.TCRich = window.TCRich || {};
       ctx.strokeStyle = '#fef08a';
       ctx.lineWidth = 1.4;
       ctx.stroke();
-      ctx.font = 'bold 10.5px "Noto Sans TC", sans-serif';
+      ctx.font = 'bold 10px "Noto Sans TC", sans-serif';
       ctx.fillStyle = '#fde047';
       ctx.textAlign = 'center';
-      ctx.fillText('10%利息', x + w - 31.5, y + 13);
+      ctx.fillText('每週5%息', x + w - 31.5, y + 13);
     } else if (tile.type === 'property') {
       if (owner) {
         const lvLabel = (owner.emoji || '') + (tile.level >= 5 ? '5F👑' : (tile.level > 0 ? (tile.level + 'F') : '地契'));
@@ -828,7 +828,7 @@ window.TCRich = window.TCRich || {};
       ctx.font = 'bold 11.5px "Noto Sans TC", sans-serif';
       ctx.fillStyle = tile.type === 'hospital' ? '#ffffff' : '#fef08a';
       const bottomText =
-        tile.type === 'bank' ? '領10%息・存提款' :
+        tile.type === 'bank' ? '存提款・停格+5%' :
         tile.type === 'points' ? ('無土地 +' + (tile.pointsReward || 25) + '點') :
         tile.type === 'minigame' ? '玩小遊戲賺點數' :
         tile.type === 'card_shop' ? '點數買車/神卡' :
@@ -1317,11 +1317,13 @@ window.TCRich = window.TCRich || {};
     } else if (facingDir === 'down') {
       img = set.front;
     } else if (facingDir === 'left') {
+      // LBD char_*_side.png sprites natively face LEFT (-x), so no horizontal flip!
+      img = (set.side && set.side.complete && set.side.naturalWidth > 0) ? set.side : set.front;
+      flipX = false;
+    } else {
+      // 'right' or boolean true (local +x space): flip horizontally so character faces RIGHT!
       img = (set.side && set.side.complete && set.side.naturalWidth > 0) ? set.side : set.front;
       flipX = true;
-    } else {
-      // 'right' or boolean true (side facing right natively)
-      img = (set.side && set.side.complete && set.side.naturalWidth > 0) ? set.side : set.front;
     }
     if (!img || !img.complete || img.naturalWidth <= 0) return false;
     const stretch = 1 + Math.sin(now / 260) * 0.03;
@@ -2457,8 +2459,9 @@ window.TCRich = window.TCRich || {};
     const duration =
       kind === 'ambulance' ? 2100 :
       kind === 'tv_news' ? 2400 :
+      kind === 'bank_lucky' || kind === 'bank_weekly' ? 2250 :
       kind === 'stock_bull' || kind === 'stock_bear' ? 2000 :
-      kind === 'bomb' || kind === 'jail' ? 1850 :
+      kind === 'buy_land' || kind === 'bomb' || kind === 'jail' ? 1850 :
       1650;
     eventAnims.push({
       kind: kind,
@@ -2496,8 +2499,136 @@ window.TCRich = window.TCRich || {};
       ctx.save();
       ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
 
-      if (anim.kind === 'build') {
-        // Bouncing 3D Hammer Slam + Rising Golden Burst
+      if (anim.kind === 'buy_land') {
+        // Golden Land Title Deed Unfurling + Red "成交!" Stamp Slam + Owner Flag & Coin Sparkles!
+        const pop = Math.min(1, t * 4.5);
+        const deedScale = 0.5 + 0.5 * (1 - Math.pow(1 - pop, 3));
+        const glowR = 64 + t * 88;
+        const g = ctx.createRadialGradient(cx, cy - 8, 10, cx, cy - 8, glowR);
+        g.addColorStop(0, 'rgba(52, 211, 153, 0.72)');
+        g.addColorStop(0.55, 'rgba(250, 204, 21, 0.42)');
+        g.addColorStop(1, 'rgba(250, 204, 21, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.arc(cx, cy - 8, glowR, 0, Math.PI * 2); ctx.fill();
+
+        // Orbiting celebration coins & sparkles
+        for (let k = 0; k < 8; k++) {
+          const ang = (k / 8) * Math.PI * 2 + t * 2.4;
+          const dist = 48 + Math.min(1, t * 1.8) * 58;
+          const px = cx + Math.cos(ang) * dist;
+          const py = cy - 10 + Math.sin(ang) * dist * 0.65;
+          ctx.font = (k % 2 === 0 ? '22px' : '18px') + ' "Segoe UI Emoji", "Apple Color Emoji", sans-serif';
+          ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillText(k % 2 === 0 ? '✨' : '🪙', px, py);
+        }
+
+        // Golden Title Deed Card
+        ctx.save();
+        ctx.translate(cx, cy - 12);
+        ctx.scale(deedScale, deedScale);
+        const dw = 156, dh = 98;
+        const cardGrad = ctx.createLinearGradient(-dw / 2, -dh / 2, dw / 2, dh / 2);
+        cardGrad.addColorStop(0, '#fef9c3');
+        cardGrad.addColorStop(0.5, '#fde68a');
+        cardGrad.addColorStop(1, '#f59e0b');
+        ctx.fillStyle = cardGrad;
+        roundRectPath(ctx, -dw / 2, -dh / 2, dw, dh, 14);
+        ctx.fill();
+        ctx.strokeStyle = d.ownerColor || '#b45309';
+        ctx.lineWidth = 4;
+        ctx.stroke();
+
+        // Inner ornamental border
+        ctx.strokeStyle = 'rgba(146, 64, 14, 0.55)';
+        ctx.lineWidth = 1.4;
+        roundRectPath(ctx, -dw / 2 + 7, -dh / 2 + 7, dw - 14, dh - 14, 9);
+        ctx.stroke();
+
+        // Header strip
+        ctx.fillStyle = d.ownerColor || '#059669';
+        roundRectPath(ctx, -dw / 2 + 12, -dh / 2 + 12, dw - 24, 22, 6);
+        ctx.fill();
+        ctx.font = 'bold 12px "Noto Sans TC", sans-serif';
+        ctx.fillStyle = '#ffffff';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('📜 土地所有權狀', 0, -dh / 2 + 23);
+
+        // Purchased landmark name
+        ctx.font = '900 18px "Noto Sans TC", sans-serif';
+        ctx.fillStyle = '#451a03';
+        ctx.fillText((d.tileName || '黃金地段').slice(0, 7), 0, 2);
+
+        // Owner flag accent
+        ctx.font = '13px "Noto Sans TC", sans-serif';
+        ctx.fillStyle = '#78350f';
+        ctx.fillText('🚩 正式插旗入手', 0, 27);
+
+        // Slamming Red Stamp "成交！"
+        if (t > 0.2) {
+          const stP = Math.min(1, (t - 0.2) / 0.22);
+          const stampScale = stP < 1 ? (2.3 - 1.3 * stP) : (1 + Math.sin(Math.min(1, (t - 0.42) * 8) * Math.PI) * 0.14);
+          ctx.save();
+          ctx.translate(46, 18);
+          ctx.rotate(-0.26);
+          ctx.scale(stampScale, stampScale);
+          ctx.fillStyle = 'rgba(220, 38, 38, 0.92)';
+          ctx.beginPath(); ctx.arc(0, 0, 25, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = '#fef08a';
+          ctx.lineWidth = 2.6;
+          ctx.stroke();
+          ctx.font = '900 14px "Noto Sans TC", sans-serif';
+          ctx.fillStyle = '#ffffff';
+          ctx.fillText('成交!', 0, 1);
+          ctx.restore();
+        }
+        ctx.restore();
+
+        drawAnimBanner(cx, cy + 72, d.label || '📜 買地成交！插旗成功！', d.sublabel, '#065f46', '#fde047');
+      } else if (anim.kind === 'bank_lucky' || anim.kind === 'bank_weekly') {
+        // Lucky Stop-on-Bank (+5% Bonus!) OR Weekly Bank Interest (+5%!)
+        const isLucky = anim.kind === 'bank_lucky';
+        const pulse = 1 + Math.sin(t * Math.PI * 4) * 0.1;
+        const glowR = 68 + t * 96;
+        const g = ctx.createRadialGradient(cx, cy - 8, 12, cx, cy - 8, glowR);
+        g.addColorStop(0, isLucky ? 'rgba(250, 204, 21, 0.85)' : 'rgba(52, 211, 153, 0.78)');
+        g.addColorStop(0.55, isLucky ? 'rgba(16, 185, 129, 0.45)' : 'rgba(250, 204, 21, 0.35)');
+        g.addColorStop(1, 'rgba(16, 185, 129, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.arc(cx, cy - 8, glowR, 0, Math.PI * 2); ctx.fill();
+
+        // Showering gold coins & clovers
+        for (let c = 0; c < 10; c++) {
+          const ang = (c / 10) * Math.PI * 2 + t * 2.0;
+          const dist = 36 + t * 88;
+          const px = cx + Math.cos(ang) * dist;
+          const py = cy - 16 + Math.sin(ang) * dist * 0.72;
+          ctx.font = '24px "Segoe UI Emoji", "Apple Color Emoji", sans-serif';
+          ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillText(isLucky && c % 2 === 0 ? '🍀' : '🪙', px, py);
+        }
+
+        ctx.save();
+        ctx.translate(cx, cy - 14);
+        ctx.scale(pulse, pulse);
+        ctx.font = '74px "Segoe UI Emoji", "Apple Color Emoji", sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(isLucky ? '🏦' : '💰', 0, 0);
+        if (isLucky) {
+          ctx.font = '42px "Segoe UI Emoji", "Apple Color Emoji", sans-serif';
+          ctx.fillText('🍀', 44, -26);
+        }
+        ctx.restore();
+
+        drawAnimBanner(
+          cx,
+          cy + 70,
+          d.label || (isLucky ? '🍀 運氣真好！停在銀行多領 5% 利息！' : '🏦 每週銀行結息！全體存款 +5% 利息！'),
+          d.sublabel,
+          isLucky ? '#047857' : '#b45309',
+          '#fef08a'
+        );
+      } else if (anim.kind === 'build') {
+        // Bouncing 3D Hammer Slam + Rising Golden Burst (for Building / Upgrading Floors)
         const slam = Math.sin(Math.min(1, t * 3.5) * Math.PI);
         const angle = -0.9 + slam * 1.3;
         const glowR = 54 + t * 70;

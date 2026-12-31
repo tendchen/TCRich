@@ -264,23 +264,61 @@ window.TCRich = window.TCRich || {};
     return scored[0].choice;
   }
 
-  // ==================== BANK SYSTEM (10% INTEREST + DEPOSIT / WITHDRAW) ====================
-  function applyBankInterest(state, playerIndex) {
+  // ==================== BANK SYSTEM (WEEKLY 5% INTEREST + STOP-ON-BANK LUCKY +5% + DEPOSIT / WITHDRAW) ====================
+  const BANK_WEEKLY_INTERVAL = 7;
+  const BANK_WEEKLY_RATE = 0.05;
+  const BANK_STOP_BONUS_RATE = 0.05;
+
+  function applyWeeklyBankInterest(state) {
+    if (!state || !state.players) return null;
+    const weekNumber = Math.max(1, Math.floor((state.round - 1) / BANK_WEEKLY_INTERVAL));
+    const payouts = [];
+    let totalPaid = 0;
+    state.players.forEach(function (p) {
+      if (!p || p.bankrupt) return;
+      const prev = Math.max(0, Math.round(p.bankDeposit || 0));
+      if (prev <= 0) return;
+      const interest = Math.round(prev * BANK_WEEKLY_RATE);
+      if (interest <= 0) return;
+      p.bankDeposit = prev + interest;
+      totalPaid += interest;
+      payouts.push({
+        playerIndex: p.index,
+        name: p.name,
+        emoji: p.emoji,
+        interest: interest,
+        newDeposit: p.bankDeposit
+      });
+    });
+    if (payouts.length > 0) {
+      const detail = payouts.map(function (it) {
+        return it.name + ' +' + formatMoney(it.interest);
+      }).join('、');
+      addLog(state, '🏦 第 ' + weekNumber + ' 週銀行結息（+5%）：' + detail + '！', '#facc15');
+    }
+    return { weekNumber: weekNumber, payouts: payouts, totalPaid: totalPaid };
+  }
+
+  function applyBankStopBonusInterest(state, playerIndex) {
     const p = state.players[playerIndex];
     if (!p || p.bankrupt) return { interest: 0, prevDeposit: 0, newDeposit: 0 };
     const prev = Math.max(0, Math.round(p.bankDeposit || 0));
-    const interest = Math.round(prev * 0.10);
+    const interest = Math.round(prev * BANK_STOP_BONUS_RATE);
     p.bankDeposit = prev + interest;
     if (interest > 0) {
       addLog(
         state,
-        '🏦 ' + p.name + ' 經過銀行！領取存款 10% 利息 +' + formatMoney(interest) + '（目前存款 ' + formatMoney(p.bankDeposit) + '）！',
+        '🍀 運氣真好！' + p.name + ' 剛好停在銀行，多領 5% 利息 +' + formatMoney(interest) + '（目前存款 ' + formatMoney(p.bankDeposit) + '）！',
         '#facc15'
       );
     } else {
-      addLog(state, '🏦 ' + p.name + ' 經過銀行（目前尚無存款，可存入現金下次領 10% 利息）！', '#38bdf8');
+      addLog(state, '🍀 ' + p.name + ' 剛好停在銀行（快存錢，每週領 5% 利息，停格再多領 5%！）', '#38bdf8');
     }
     return { interest: interest, prevDeposit: prev, newDeposit: p.bankDeposit };
+  }
+
+  function applyBankInterest(state, playerIndex) {
+    return applyBankStopBonusInterest(state, playerIndex);
   }
 
   function bankDepositCash(state, playerIndex, amount) {
@@ -387,7 +425,7 @@ window.TCRich = window.TCRich || {};
           risk = 'neutral';
         }
       } else if (t.type === 'bank') {
-        actionHint = '🏦領10%息/存提';
+        actionHint = '🏦停格+5%息/存提';
         risk = 'good';
       } else if (t.type === 'points') {
         actionHint = '💎+' + (t.pointsReward || 25) + '點';
@@ -1139,10 +1177,15 @@ window.TCRich = window.TCRich || {};
     state.currentPlayerIndex = next;
     let globalNews = null;
     let lotteryResult = null;
+    let weeklyBankInterest = null;
 
     if (wrapped) {
       state.round += 1;
       if (checkVictory(state)) return { gameOver: true };
+      // Weekly Bank Interest: +5% every 7 rounds (1 week) for all active players!
+      if (state.round > 1 && (state.round - 1) % BANK_WEEKLY_INTERVAL === 0) {
+        weeklyBankInterest = applyWeeklyBankInterest(state);
+      }
       const simple = isSimpleMode(state);
       if (!simple) {
         updateStockMarket(state);
@@ -1229,6 +1272,7 @@ window.TCRich = window.TCRich || {};
       wrapped: wrapped,
       globalNews: globalNews,
       lotteryResult: lotteryResult,
+      weeklyBankInterest: weeklyBankInterest,
       godNotice: godNotice
     };
   }
@@ -1633,11 +1677,11 @@ window.TCRich = window.TCRich || {};
 
     if (tile.type === 'bank') {
       const dep = Math.round(player.bankDeposit || 0);
-      const nextInt = Math.round(dep * 0.10);
-      out.banner = '🏦 辦完銀行業務！目前存款 ' + formatMoney(dep) + '（下次經過領息 ' + formatMoney(nextInt) + '）';
-      out.speech = dep >= 10000
-        ? '存款生利息真香，下次經過銀行再領 10%！'
-        : '記得把多餘的錢存進銀行，下次經過就能領 10% 利息！';
+      const weeklyInt = Math.round(dep * BANK_WEEKLY_RATE);
+      out.banner = '🍀 運氣真好停在銀行多領 5% 利息！目前存款 ' + formatMoney(dep) + '（每週領息 ' + formatMoney(weeklyInt) + '）';
+      out.speech = dep > 0
+        ? '運氣真好！剛好停在銀行多領 5% 利息，每週還能繼續領 5% 呢！'
+        : '剛好停在銀行，快把現金存進來每週領 5% 利息吧！';
       return out;
     }
 
@@ -2127,6 +2171,7 @@ window.TCRich = window.TCRich || {};
     let banner = null;
     let sfx = null;
     let particle = null;
+    let animKind = null;
 
     if (accept && tile) {
       if (act.type === 'buy' && player.cash >= act.cost && tile.owner === null) {
@@ -2134,18 +2179,20 @@ window.TCRich = window.TCRich || {};
         tile.owner = player.index;
         tile.level = 0;
         addLog(state, '🏠 ' + player.name + ' 買下「' + tile.name + '」（花費 ' + formatMoney(act.cost) + '）！', player.color);
-        banner = '🏠 ' + player.name + ' 買下「' + tile.name + '」！';
+        banner = '📜 ' + player.name + ' 買下「' + tile.name + '」成交！';
         speech = getCharacterLine(player.charId, 'buy');
-        sfx = 'build';
-        particle = 'build';
+        sfx = 'coin';
+        particle = 'coins';
+        animKind = 'buy_land';
       } else if (act.type === 'upgrade' && player.cash >= act.cost && tile.owner === player.index && tile.level < MAX_BUILDING_LEVEL) {
         player.cash -= act.cost;
         tile.level += 1;
-        addLog(state, '🏗️ ' + player.name + ' 將「' + tile.name + '」加蓋為【' + BUILDING_LEVEL_NAMES[tile.level] + '】！', player.color);
+        addLog(state, '🏗️ ' + player.name + ' 將「' + tile.name + '」加蓋至【' + BUILDING_LEVEL_NAMES[tile.level] + '】！', player.color);
         banner = '🏗️ 「' + tile.name + '」加蓋為【' + BUILDING_LEVEL_NAMES[tile.level] + '】！';
         speech = getCharacterLine(player.charId, 'upgrade');
         sfx = 'build';
         particle = 'build';
+        animKind = 'build';
       } else if (act.type === 'redeem' && player.cash >= act.cost && tile.owner === player.index && tile.mortgaged) {
         player.cash -= act.cost;
         tile.mortgaged = false;
@@ -2160,13 +2207,25 @@ window.TCRich = window.TCRich || {};
         addLog(state, '🔥 霸氣併購！' + player.name + ' 花費 ' + formatMoney(act.cost) + ' 強奪「' + tile.name + '」！', '#ec4899');
         banner = '🔥 ' + player.name + ' 霸氣併購「' + tile.name + '」！';
         speech = '抱歉，這塊地我直接高價併購了！';
-        sfx = 'build';
+        sfx = 'coin';
         particle = 'coins';
+        animKind = 'buy_land';
       }
     }
 
     state.pendingAction = null;
-    return { ok: true, banner: banner, speech: speech, voiceProfile: ch.voice, sfx: sfx, particle: particle, tileIndex: tile ? tile.index : null };
+    return {
+      ok: true,
+      banner: banner,
+      speech: speech,
+      voiceProfile: ch.voice,
+      sfx: sfx,
+      particle: particle,
+      animKind: animKind,
+      tileIndex: tile ? tile.index : null,
+      tileName: tile ? tile.name : null,
+      ownerColor: player ? player.color : null
+    };
   }
 
   const DIFFICULTIES = {
@@ -2419,6 +2478,8 @@ window.TCRich = window.TCRich || {};
     calcRent: calcRent,
     getNextTileChoices: getNextTileChoices,
     aiChooseForkBranch: aiChooseForkBranch,
+    applyWeeklyBankInterest: applyWeeklyBankInterest,
+    applyBankStopBonusInterest: applyBankStopBonusInterest,
     applyBankInterest: applyBankInterest,
     bankDepositCash: bankDepositCash,
     bankWithdrawCash: bankWithdrawCash,

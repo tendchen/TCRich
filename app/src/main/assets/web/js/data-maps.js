@@ -236,7 +236,7 @@ window.TCRich = window.TCRich || {};
       makeProp(6, 1, '台北101', 'g6', 14000, '🏙️', '北台灣信義地王'),
       makeProp(7, 1, '基隆廟口', 'g1', 4600, '🦑', '東北角夜市美食'),
       makeProp(7, 2, '九份老街', 'g1', 5200, '🏮', '山城芋圓海景'),
-      makeSpecial(8, 2, 'bank', '台灣銀行總行', '🏦', '領10%利息・存提款'),
+      makeSpecial(8, 2, 'bank', '台灣銀行總行', '🏦', '每週5%息・停格+5%・存提款'),
       makeProp(8, 3, '宜蘭礁溪', 'g1', 5600, '♨️', '蘭陽溫泉之鄉'),
       makeSpecial(8, 4, 'chance', '蘇花公路機會', '❓', '抽幸運機會卡'),
       makeProp(8, 5, '花蓮太魯閣', 'g2', 6400, '⛰️', '世界級大理石峽谷'),
@@ -275,7 +275,7 @@ window.TCRich = window.TCRich || {};
         tiles: [
           makeProp(7, 5, '梨山果園', 'g2', 6000, '🍐', '高山蜜蘋果公路'),
           makeSpecial(6, 5, 'points', '合歡山武嶺', '🏔️', '公路最高點 +30點', { pointsReward: 30 }),
-          makeSpecial(5, 5, 'bank', '台灣銀行南投行', '🏦', '領10%利息・存提款'),
+          makeSpecial(5, 5, 'bank', '台灣銀行南投行', '🏦', '每週5%息・停格+5%・存提款'),
           makeProp(4, 5, '清境農場', 'g3', 7200, '🐑', '綿羊秀青青草原'),
           makeProp(3, 5, '彰化鹿港', 'g4', 7800, '🏮', '百年古鎮麵茶老街')
         ]
@@ -315,7 +315,7 @@ window.TCRich = window.TCRich || {};
       makeProp(3, 2, '圓山花博', 'g1', 5000, '🏮', '中山北路經典地標'),
       makeProp(3, 1, '士林夜市', 'g1', 5800, '🍗', '北區夜市觀光霸主'),
       makeProp(4, 1, '陽明山竹子湖', 'g2', 6800, '🌸', '台北最高後花園'),
-      makeSpecial(5, 1, 'bank', '台灣銀行台北行', '🏦', '領10%利息・存提款'),
+      makeSpecial(5, 1, 'bank', '台灣銀行台北行', '🏦', '每週5%息・停格+5%・存提款'),
       makeProp(5, 2, '天母豪宅區', 'g2', 9200, '🏡', '異國風情棒球場'),
       makeProp(6, 2, '內湖科學園', 'g3', 9600, '🚗', '上班必塞科技走廊'),
       makeSpecial(7, 2, 'chance', '大直美麗華機會', '❓', '摩天輪帶來好運'),
@@ -347,7 +347,7 @@ window.TCRich = window.TCRich || {};
           makeProp(5, 3, '劍潭士林站', 'g2', 6600, '🚇', '北區轉乘美食樞紐'),
           makeProp(5, 4, '華山文創園區', 'g3', 7800, '🎨', '市集展覽文青必訪'),
           makeProp(5, 5, '忠孝敦化商圈', 'g5', 10800, '🛍️', '東區精華逛街戰區'),
-          makeSpecial(5, 6, 'bank', '台灣銀行忠孝行', '🏦', '領10%利息・存提款'),
+          makeSpecial(5, 6, 'bank', '台灣銀行忠孝行', '🏦', '每週5%息・停格+5%・存提款'),
           makeProp(5, 7, '師大文青夜市', 'g4', 7400, '🥞', '異國美食燈籠滷味')
         ]
       }
@@ -377,7 +377,7 @@ window.TCRich = window.TCRich || {};
       makeProp(1, 7, '三峽老街', 'g2', 6200, '🥐', '金牛角百年紅磚街'),
       makeSpecial(1, 6, 'jail', '土城看守所', '🚔', '正宗土城本尊在此'),
       makeProp(1, 5, '三重蘆洲岸', 'g3', 7600, '🍜', '正宗切仔麵水岸'),
-      makeSpecial(1, 4, 'bank', '台灣銀行板橋行', '🏦', '領10%利息・存提款'),
+      makeSpecial(1, 4, 'bank', '台灣銀行板橋行', '🏦', '每週5%息・停格+5%・存提款'),
       makeProp(1, 3, '淡水漁人碼頭', 'g5', 10200, '🌅', '情人橋夕陽配阿給'),
       makeSpecial(2, 3, 'minigame', '淡水老街套圈圈', '🎮', '玩小遊戲狂賺點數'),
       makeSpecial(2, 2, 'chance', '三芝海岸機會', '❓', '北海岸幸運降臨'),
@@ -439,7 +439,7 @@ window.TCRich = window.TCRich || {};
       makeProp(1, 8, '逢甲夜市霸主', 'g6', 12600, '🍢', '全台夜市人潮流量王'),
       makeProp(1, 7, '台中港三井', 'g4', 8800, '🎡', '海景摩天輪購物城'),
       makeProp(1, 6, '高美濕地', 'g2', 6200, '🌅', '天空之鏡風車夕陽'),
-      makeSpecial(1, 5, 'bank', '台灣銀行台中行', '🏦', '領10%利息・存提款'),
+      makeSpecial(1, 5, 'bank', '台灣銀行台中行', '🏦', '每週5%息・停格+5%・存提款'),
       makeProp(1, 4, '大甲鎮瀾宮', 'g3', 7400, '🙏', '三月瘋媽祖酥餅'),
       makeSpecial(2, 4, 'minigame', '麗寶遊樂場', '🎮', '玩小遊戲賺點數買車'),
       makeProp(2, 3, '麗寶賽車場', 'g4', 8600, '🏎️', '后里卡丁車摩天輪'),
@@ -498,7 +498,7 @@ window.TCRich = window.TCRich || {};
       makeProp(2, 8, '安平古堡老街', 'g6', 11800, '⚓', '熱蘭遮城安平豆花'),
       makeProp(1, 8, '漁光島月牙灣', 'g2', 6400, '🏖️', '夕陽森林秘境'),
       makeProp(1, 7, '四草綠色隧道', 'g1', 5400, '🛶', '台灣袖珍亞馬遜'),
-      makeSpecial(1, 6, 'bank', '台灣銀行台南行', '🏦', '領10%利息・存提款'),
+      makeSpecial(1, 6, 'bank', '台灣銀行台南行', '🏦', '每週5%息・停格+5%・存提款'),
       makeProp(1, 5, '井仔腳鹽田', 'g1', 5000, '🧂', '百年夕陽黃金倒影'),
       makeSpecial(2, 5, 'chance', '鹽水蜂炮機會', '❓', '衝過蜂炮財運大發'),
       makeProp(2, 4, '花園夜市地王', 'g6', 12600, '🔥', '大大武花大武花！'),
@@ -560,7 +560,7 @@ window.TCRich = window.TCRich || {};
       makeProp(2, 3, '楠梓台積電園', 'g6', 13000, '🔬', '半導體 S 廊帶心臟'),
       makeProp(3, 3, '橋頭糖廠', 'g1', 5000, '🍦', '五分車紅豆酵母冰'),
       makeProp(3, 2, '崗山之眼', 'g1', 4800, '🎻', '天空廊道俯瞰高雄'),
-      makeSpecial(4, 2, 'bank', '台灣銀行高雄行', '🏦', '領10%利息・存提款'),
+      makeSpecial(4, 2, 'bank', '台灣銀行高雄行', '🏦', '每週5%息・停格+5%・存提款'),
       makeProp(5, 2, '美濃客家村', 'g1', 4600, '☂️', '油紙傘粄條慢活'),
       makeSpecial(6, 2, 'hospital', '高雄長庚醫院', '🏥', '路過探病 / 炸傷住院'),
       makeSpecial(6, 1, 'fate', '旗山香蕉命運', '⚡', '港都熱情風暴來襲'),
@@ -654,7 +654,7 @@ window.TCRich = window.TCRich || {};
     items.push(makeSpecial(0, 0, 'start', rawMap.startName || (rawMap.name + '起點'), '🏛️', '起點領薪'));
     props.forEach(function (item, idx) {
       items.push(makeProp(0, 0, item[0], item[1] || 'g1', Number(item[2]) || 6000, item[3] || '🏠', item[4] || ''));
-      if (idx === 2) items.push(makeSpecial(0, 0, 'bank', rawMap.bankName || '地方商業銀行', '🏦', '領10%利息・存提款'));
+      if (idx === 2) items.push(makeSpecial(0, 0, 'bank', rawMap.bankName || '地方商業銀行', '🏦', '每週5%息・停格+5%・存提款'));
       if (idx === 5) items.push(makeSpecial(0, 0, 'minigame', '夜市遊樂場', '🎮', '玩小遊戲賺點數'));
       if (idx === 7) items.push(makeSpecial(0, 0, 'hospital', rawMap.hospitalName || '市立綜合醫院', '🏥', '探病或炸傷住院'));
       if (idx === 9) items.push(makeSpecial(0, 0, 'jail', rawMap.jailName || '看守所', '🚔', '探監或服刑'));
