@@ -1060,6 +1060,10 @@ window.TCRich = window.TCRich || {};
       `;
     }).join('');
 
+    if ($('btnPreviewVoice')) {
+      $('btnPreviewVoice').textContent = '🗣️ ' + ((ch.voice && ch.voice.label) ? ('試聽・' + ch.voice.label) : '試聽角色語音');
+    }
+
     // Name input & label
     if ($('charNameLabel')) {
       $('charNameLabel').textContent = isAiSlot ? ('🤖 電腦 ' + aiNum + ' 名稱') : '👤 玩家暱稱';

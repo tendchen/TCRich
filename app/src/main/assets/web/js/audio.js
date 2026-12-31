@@ -102,6 +102,107 @@ window.TCRich = window.TCRich || {};
     }
   };
 
+  function playGlide(freqStart, freqEnd, duration, type, volume, delay) {
+    const ctx = ensureCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime + (delay || 0);
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type || 'sine';
+    osc.frequency.setValueAtTime(freqStart, now);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(40, freqEnd), now + duration);
+    gain.gain.setValueAtTime(volume || 0.08, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + duration);
+  }
+
+  // Distinct, charming ~140ms signature audio cues played subtly as each character starts speaking
+  const VOICE_CUES = {
+    dragonChirp: function () {
+      // 龍龍: playful cute rising baby-dragon squeak
+      playGlide(660, 1080, 0.08, 'sine', 0.075, 0);
+      playGlide(880, 1320, 0.09, 'triangle', 0.065, 0.075);
+    },
+    dogBark: function () {
+      // 藍可: bouncy energetic double-yip rhythm
+      playGlide(340, 560, 0.055, 'triangle', 0.085, 0);
+      playGlide(410, 680, 0.065, 'triangle', 0.08, 0.075);
+    },
+    birdChirp: function () {
+      // 小英: crisp sparkling high eagle/bird whistle trill
+      playGlide(1280, 2100, 0.065, 'sine', 0.065, 0);
+      playGlide(1950, 1480, 0.055, 'sine', 0.055, 0.068);
+      playGlide(1650, 2320, 0.065, 'sine', 0.06, 0.125);
+    },
+    techBeep: function () {
+      // 工程師阿明: crisp mechanical keyboard / terminal double-beep
+      playTone(880, 0.04, 'square', 0.035, 0);
+      playTone(1174, 0.055, 'triangle', 0.055, 0.055);
+    },
+    bossRing: function () {
+      // 包租婆美鳳姐: commanding cash-register / rent-collector bell
+      playTone(1046.5, 0.06, 'triangle', 0.075, 0);
+      playTone(1396.9, 0.13, 'sine', 0.08, 0.065);
+    },
+    marketGong: function () {
+      // 夜市王阿豪: lively warm Taiwanese night-market gong thump
+      playTone(196, 0.14, 'triangle', 0.095, 0);
+      playTone(293.7, 0.13, 'sawtooth', 0.045, 0.015);
+      playTone(392, 0.11, 'sine', 0.06, 0.05);
+    },
+    popSparkle: function () {
+      // 流量網紅小美: bubbly livestream heart-pop triplet
+      playTone(784, 0.045, 'sine', 0.065, 0);
+      playTone(1046.5, 0.045, 'sine', 0.065, 0.05);
+      playTone(1568, 0.08, 'sine', 0.07, 0.10);
+    },
+    tycoonBass: function () {
+      // 傳產陳董: deep authoritative resonant tycoon chord
+      playTone(110, 0.17, 'triangle', 0.11, 0);
+      playTone(164.8, 0.16, 'sine', 0.08, 0.025);
+    },
+    tickerUp: function () {
+      // 少年股神阿宅: rapid limit-up stock ticker climb
+      playTone(587, 0.035, 'triangle', 0.06, 0);
+      playTone(740, 0.035, 'triangle', 0.06, 0.04);
+      playTone(880, 0.035, 'triangle', 0.065, 0.08);
+      playTone(1174, 0.075, 'sine', 0.07, 0.12);
+    },
+    templeBell: function () {
+      // 媽祖代言人阿嬤: warm serene temple chime
+      playTone(523.25, 0.18, 'sine', 0.075, 0);
+      playTone(784, 0.14, 'sine', 0.045, 0.02);
+    },
+    scooterHorn: function () {
+      // 外送特攻阿凱: peppy double scooter horn beep-beep
+      playTone(554, 0.055, 'sawtooth', 0.04, 0);
+      playTone(698, 0.055, 'triangle', 0.055, 0);
+      playTone(554, 0.065, 'sawtooth', 0.04, 0.08);
+      playTone(698, 0.065, 'triangle', 0.055, 0.08);
+    },
+    gavelTap: function () {
+      // 金牌林律師: decisive courtroom gavel double-knock
+      playGlide(340, 175, 0.045, 'triangle', 0.095, 0);
+      playGlide(320, 165, 0.05, 'triangle', 0.09, 0.085);
+    },
+    bobaShake: function () {
+      // 手搖飲珍妮: sweet bubbly shaker chime
+      playGlide(740, 988, 0.06, 'sine', 0.06, 0);
+      playGlide(988, 1318, 0.08, 'sine', 0.065, 0.065);
+    }
+  };
+
+  function playVoiceCue(cueName) {
+    if (!sfxEnabled || !cueName) return;
+    const fn = VOICE_CUES[cueName];
+    if (fn) {
+      try { fn(); } catch (e) {}
+    }
+  }
+
   // Called by Android Native AndroidBridge UtteranceProgressListener when speech truly finishes!
   window.onAndroidTtsDone = function (uttId) {
     const fn = pendingTtsResolvers[uttId];
@@ -119,6 +220,18 @@ window.TCRich = window.TCRich || {};
     });
   }
 
+  // Pre-warm web speechSynthesis voices so distinct voices are ready on first line
+  if (typeof window.speechSynthesis !== 'undefined') {
+    try {
+      window.speechSynthesis.getVoices();
+      if (typeof window.speechSynthesis.onvoiceschanged !== 'undefined') {
+        window.speechSynthesis.onvoiceschanged = function () {
+          try { window.speechSynthesis.getVoices(); } catch (e) {}
+        };
+      }
+    } catch (e) {}
+  }
+
   function cleanSpeechText(text) {
     return String(text || '')
       .replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]/g, '')
@@ -129,27 +242,57 @@ window.TCRich = window.TCRich || {};
       .trim();
   }
 
-  function pickBestWebVoice(gender) {
-    if (typeof window.speechSynthesis === 'undefined') return null;
+  function pickBestWebVoice(voiceStyle) {
+    if (typeof window.speechSynthesis === 'undefined') return { voice: null, hasTrueMale: false };
     const voices = window.speechSynthesis.getVoices() || [];
     const tw = voices.filter(function (v) { return /zh[-_]TW|cmn[-_]TW/i.test(v.lang); });
     const pool = tw.length > 0 ? tw : voices.filter(function (v) { return /^zh/i.test(v.lang); });
-    if (pool.length === 0) return null;
+    if (pool.length === 0) return { voice: null, hasTrueMale: false };
 
-    function score(v) {
+    function qualityScore(v) {
       const n = (v.name || '').toLowerCase();
       let s = 0;
-      if (/zh[-_]TW/i.test(v.lang)) s += 100;
+      if (/zh[-_]TW|cmn[-_]TW/i.test(v.lang)) s += 120;
       if (n.indexOf('natural') >= 0 || n.indexOf('neural') >= 0 || n.indexOf('online') >= 0) s += 260;
       if (n.indexOf('google') >= 0) s += 180;
       if (n.indexOf('hsiaochen') >= 0 || n.indexOf('hsiaoyu') >= 0 || n.indexOf('meijia') >= 0) s += 160;
-      if (n.indexOf('yunjhe') >= 0) s += 150;
-      if (gender === 'male' && (n.indexOf('yunjhe') >= 0 || n.indexOf('zhiwei') >= 0 || n.indexOf('male') >= 0)) s += 90;
-      if (gender !== 'male' && (n.indexOf('hsiaochen') >= 0 || n.indexOf('hsiaoyu') >= 0 || n.indexOf('meijia') >= 0 || n.indexOf('yating') >= 0 || n.indexOf('female') >= 0)) s += 90;
+      if (n.indexOf('yunjhe') >= 0 || n.indexOf('yunxi') >= 0) s += 155;
       return s;
     }
 
-    return pool.slice().sort(function (a, b) { return score(b) - score(a); })[0];
+    function isMaleVoice(v) {
+      const n = (v.name || '').toLowerCase();
+      return n.indexOf('yunjhe') >= 0 || n.indexOf('zhiwei') >= 0 || n.indexOf('yunxi') >= 0 ||
+        n.indexOf('yunyang') >= 0 || n.indexOf('kangkang') >= 0 || n.indexOf('ctd') >= 0 ||
+        n.indexOf('tpe') >= 0 || /\bmale\b/.test(n);
+    }
+
+    function isFemaleVoice(v) {
+      const n = (v.name || '').toLowerCase();
+      return n.indexOf('hsiaochen') >= 0 || n.indexOf('hsiaoyu') >= 0 || n.indexOf('meijia') >= 0 ||
+        n.indexOf('yating') >= 0 || n.indexOf('hanhan') >= 0 || n.indexOf('xiaoxiao') >= 0 ||
+        n.indexOf('ctc') >= 0 || n.indexOf('cte') >= 0 || n.indexOf('tpd') >= 0 || /\bfemale\b/.test(n);
+    }
+
+    const sorted = pool.slice().sort(function (a, b) { return qualityScore(b) - qualityScore(a); });
+    const malePool = sorted.filter(isMaleVoice);
+    const femalePool = sorted.filter(function (v) { return !isMaleVoice(v) || isFemaleVoice(v); });
+    const fallback = sorted[0];
+    const style = String(voiceStyle || 'female').toLowerCase();
+
+    let chosen = fallback;
+    if (style === 'male_deep') {
+      chosen = malePool[1] || malePool[0] || fallback;
+    } else if (style === 'male' || style.indexOf('male_') === 0) {
+      chosen = malePool[0] || fallback;
+    } else if (style === 'child' || style === 'female_bright') {
+      chosen = femalePool[1] || femalePool[0] || fallback;
+    } else if (style === 'female_mature' || style === 'female_elder') {
+      chosen = femalePool[2] || femalePool[femalePool.length - 1] || fallback;
+    } else {
+      chosen = femalePool[0] || fallback;
+    }
+    return { voice: chosen, hasTrueMale: malePool.length > 0 };
   }
 
   // Returns a Promise that resolves ONLY AFTER speech finishes (or reading time if voice muted)
@@ -158,16 +301,23 @@ window.TCRich = window.TCRich || {};
     if (!text) return Promise.resolve();
     const cleanText = cleanSpeechText(text);
     if (!cleanText) return Promise.resolve();
-    const estReadMs = Math.max(1500, Math.min(5500, Math.round((cleanText.length * 195 + 750) / sp)));
+
+    const style = (voiceProfile && (voiceProfile.style || voiceProfile.gender)) || 'female';
+    const rawPitch = (voiceProfile && voiceProfile.pitch) || 1.02;
+    const pitch = Math.max(0.58, Math.min(1.62, rawPitch));
+    const baseRate = (voiceProfile && voiceProfile.rate) || 1.02;
+    const rate = Math.max(0.76, Math.min(1.36, baseRate * (sp > 1.5 ? 1.12 : 1.0)));
+    const estReadMs = Math.max(1450, Math.min(5800, Math.round((cleanText.length * 195 / Math.max(0.75, rate) + 720) / sp)));
 
     if (!voiceEnabled) {
       return new Promise(function (resolve) { setTimeout(resolve, estReadMs); });
     }
 
-    const gender = (voiceProfile && voiceProfile.gender) || 'female';
-    const rawPitch = (voiceProfile && voiceProfile.pitch) || 1.02;
-    const pitch = Math.max(0.92, Math.min(1.12, rawPitch));
-    const rate = Math.max(0.92, Math.min(1.16, ((voiceProfile && voiceProfile.rate) || 1.02) * (sp > 1.5 ? 1.1 : 1.0)));
+    // Play character's subtle signature audio motif so players recognize who's talking immediately!
+    if (voiceProfile && voiceProfile.cue) {
+      playVoiceCue(voiceProfile.cue);
+    }
+
     const uttId = 'utt_' + (utteranceSeq++);
 
     return new Promise(function (resolve) {
@@ -182,13 +332,13 @@ window.TCRich = window.TCRich || {};
       }
 
       // Safety fallback timeout so game never hangs even if TTS engine is missing on device
-      const safetyTimer = setTimeout(finish, Math.max(estReadMs + 1600, 3200));
+      const safetyTimer = setTimeout(finish, Math.max(estReadMs + 1800, 3400));
       pendingTtsResolvers[uttId] = finish;
 
-      // 1. Native Android Neural TextToSpeech with gender/style voice matching & utteranceId callback
+      // 1. Native Android Neural TextToSpeech with distinct speaker style & expressive pitch/rate
       if (window.AndroidBridge && typeof window.AndroidBridge.speakWithVoice === 'function') {
         try {
-          const started = window.AndroidBridge.speakWithVoice(uttId, cleanText, Number(pitch), Number(rate), String(gender));
+          const started = window.AndroidBridge.speakWithVoice(uttId, cleanText, Number(pitch), Number(rate), String(style));
           if (!started) {
             clearTimeout(safetyTimer);
             setTimeout(finish, estReadMs);
@@ -213,16 +363,20 @@ window.TCRich = window.TCRich || {};
         } catch (e) {}
       }
 
-      // 2. Web Browser SpeechSynthesis preferring Natural/Neural/Google zh-TW voices
+      // 2. Web Browser SpeechSynthesis preferring distinct Natural/Neural/Google zh-TW voices
       if (typeof window.speechSynthesis !== 'undefined') {
         try {
           window.speechSynthesis.cancel();
           const utter = new SpeechSynthesisUtterance(cleanText);
           utter.lang = 'zh-TW';
-          utter.pitch = pitch;
+          const picked = pickBestWebVoice(style);
+          if (picked.voice) utter.voice = picked.voice;
+          const wantsMale = style === 'male' || style.indexOf('male_') === 0;
+          const webPitch = (wantsMale && !picked.hasTrueMale)
+            ? Math.max(0.55, Math.min(1.12, pitch * 0.80))
+            : pitch;
+          utter.pitch = webPitch;
           utter.rate = rate;
-          const bestVoice = pickBestWebVoice(gender);
-          if (bestVoice) utter.voice = bestVoice;
           utter.onend = finish;
           utter.onerror = finish;
           window.speechSynthesis.speak(utter);

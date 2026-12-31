@@ -73,7 +73,7 @@ window.TCRich = window.TCRich || {};
       jailTurnsOverride: null,
       taxExempt: false,
       stepAdjustSkill: false,
-      voice: { gender: 'child', pitch: 1.08, rate: 1.02 },
+      voice: { gender: 'child', style: 'child', pitch: 1.52, rate: 1.12, cue: 'dragonChirp', label: '軟萌幼龍童音' },
       avatar: 'assets/lbd/char_dragon_front.png',
       catchphrase: '嗷嗚～小藍龍噴火囉！這塊台灣寶地歸龍龍啦！',
       lines: {
@@ -120,7 +120,7 @@ window.TCRich = window.TCRich || {};
       stockProfitBonus: 0.0,
       jailTurnsOverride: null,
       taxExempt: false,
-      voice: { gender: 'male', pitch: 1.04, rate: 1.05 },
+      voice: { gender: 'male', style: 'male_energetic', pitch: 1.28, rate: 1.26, cue: 'dogBark', label: '元氣熱血衝鋒嗓' },
       avatar: 'assets/lbd/char_dog_front.png',
       catchphrase: '汪汪！藍可全速衝刺，誰都追不上我的腳步！',
       lines: {
@@ -168,7 +168,7 @@ window.TCRich = window.TCRich || {};
       jailTurnsOverride: null,
       taxExempt: false,
       stepAdjustSkill: false,
-      voice: { gender: 'female', pitch: 1.06, rate: 1.04 },
+      voice: { gender: 'female', style: 'female_bright', pitch: 1.42, rate: 1.18, cue: 'birdChirp', label: '清脆俏皮高音嗓' },
       avatar: 'assets/lbd/char_bird_front.png',
       catchphrase: '啾啾～展翅高飛！對手的好卡我全抓走啦！',
       lines: {
@@ -210,7 +210,7 @@ window.TCRich = window.TCRich || {};
       jailTurnsOverride: null,
       taxExempt: false,
       stepAdjustSkill: false,
-      voice: { gender: 'male', pitch: 0.99, rate: 1.03 },
+      voice: { gender: 'male', style: 'male_young', pitch: 0.92, rate: 1.20, cue: 'techBeep', label: '理性竹科快語速' },
       avatar: makeAvatarSvg(
         '#38bdf8', '#1d4ed8', '#ffe1c6', '#1e293b',
         '<rect x="30" y="45" width="16" height="12" rx="4" fill="rgba(186,230,253,0.3)" stroke="#0f172a" stroke-width="2.4"/><rect x="54" y="45" width="16" height="12" rx="4" fill="rgba(186,230,253,0.3)" stroke="#0f172a" stroke-width="2.4"/><line x1="46" y1="51" x2="54" y2="51" stroke="#0f172a" stroke-width="2.4"/>',
@@ -253,7 +253,7 @@ window.TCRich = window.TCRich || {};
       jailTurnsOverride: null,
       taxExempt: false,
       stepAdjustSkill: false,
-      voice: { gender: 'female', pitch: 1.03, rate: 1.02 },
+      voice: { gender: 'female', style: 'female_mature', pitch: 0.86, rate: 1.16, cue: 'bossRing', label: '霸氣低嗓大姐頭' },
       avatar: makeAvatarSvg(
         '#fb7185', '#9f1239', '#ffe8d4', '#4a1d1d',
         '<circle cx="25" cy="34" r="8" fill="#f472b6" stroke="#fff" stroke-width="2"/><circle cx="75" cy="34" r="8" fill="#f472b6" stroke="#fff" stroke-width="2"/><circle cx="50" cy="23" r="8" fill="#f472b6" stroke="#fff" stroke-width="2"/>',
@@ -297,7 +297,7 @@ window.TCRich = window.TCRich || {};
       jailTurnsOverride: null,
       taxExempt: false,
       stepAdjustSkill: false,
-      voice: { gender: 'male', pitch: 0.96, rate: 1.03 },
+      voice: { gender: 'male', style: 'male_deep', pitch: 0.80, rate: 1.12, cue: 'marketGong', label: '豪邁台味叫賣哥' },
       avatar: makeAvatarSvg(
         '#fbbf24', '#b45309', '#f7cba5', '#27272a',
         '<rect x="23" y="33" width="54" height="9" rx="4.5" fill="#ef4444"/><circle cx="72" cy="37.5" r="4.5" fill="#fef08a"/>',
@@ -343,7 +343,7 @@ window.TCRich = window.TCRich || {};
       jailTurnsOverride: null,
       taxExempt: false,
       stepAdjustSkill: false,
-      voice: { gender: 'female', pitch: 1.09, rate: 1.04 },
+      voice: { gender: 'female', style: 'female_bright', pitch: 1.32, rate: 1.28, cue: 'popSparkle', label: '超嗨機關槍直播嗓' },
       avatar: makeAvatarSvg(
         '#f472b6', '#9d174d', '#ffebe0', '#7c2d12',
         '<ellipse cx="38" cy="24" rx="10" ry="6" fill="#fbcfe8" stroke="#ec4899" stroke-width="1.5"/><ellipse cx="62" cy="24" rx="10" ry="6" fill="#fbcfe8" stroke="#ec4899" stroke-width="1.5"/><circle cx="50" cy="24" r="5" fill="#fde047"/>',
@@ -387,7 +387,7 @@ window.TCRich = window.TCRich || {};
       bailDiscount: 0.5,
       taxExempt: false,
       stepAdjustSkill: false,
-      voice: { gender: 'male', pitch: 0.92, rate: 0.96 },
+      voice: { gender: 'male', style: 'male_deep', pitch: 0.66, rate: 0.82, cue: 'tycoonBass', label: '低沉慢條斯理老董嗓' },
       avatar: makeAvatarSvg(
         '#c084fc', '#581c87', '#fad5b4', '#94a3b8',
         '<rect x="28" y="16" width="44" height="15" rx="4" fill="#3b0764"/><rect x="20" y="29" width="60" height="6" rx="3" fill="#581c87" stroke="#facc15" stroke-width="1.5"/>',
@@ -431,7 +431,7 @@ window.TCRich = window.TCRich || {};
       jailTurnsOverride: null,
       taxExempt: false,
       stepAdjustSkill: false,
-      voice: { gender: 'male', pitch: 1.02, rate: 1.05 },
+      voice: { gender: 'male', style: 'male_young', pitch: 1.14, rate: 1.32, cue: 'tickerUp', label: '亢奮極速當沖播報' },
       avatar: makeAvatarSvg(
         '#34d399', '#065f46', '#ffebd2', '#18181b',
         '<path d="M22 46 Q50 18 78 46" stroke="#10b981" stroke-width="5.5" fill="none" stroke-linecap="round"/><circle cx="22" cy="52" r="7" fill="#0f172a" stroke="#34d399" stroke-width="2"/><circle cx="78" cy="52" r="7" fill="#0f172a" stroke="#34d399" stroke-width="2"/>',
@@ -476,7 +476,7 @@ window.TCRich = window.TCRich || {};
       jailTurnsOverride: null,
       taxExempt: false,
       stepAdjustSkill: false,
-      voice: { gender: 'female', pitch: 0.98, rate: 0.95 },
+      voice: { gender: 'female', style: 'female_elder', pitch: 0.76, rate: 0.80, cue: 'templeBell', label: '慈祥慢悠悠阿嬤嗓' },
       avatar: makeAvatarSvg(
         '#f87171', '#991b1b', '#ffe4cf', '#e2e8f0',
         '<circle cx="50" cy="22" r="10" fill="#f1f5f9" stroke="#94a3b8" stroke-width="2"/><line x1="36" y1="26" x2="64" y2="18" stroke="#10b981" stroke-width="3" stroke-linecap="round"/><circle cx="64" cy="18" r="3.5" fill="#34d399"/>',
@@ -520,7 +520,7 @@ window.TCRich = window.TCRich || {};
       stockProfitBonus: 0.0,
       jailTurnsOverride: null,
       taxExempt: false,
-      voice: { gender: 'male', pitch: 1.03, rate: 1.06 },
+      voice: { gender: 'male', style: 'male_energetic', pitch: 1.06, rate: 1.26, cue: 'scooterHorn', label: '爽朗急躁外送少年' },
       avatar: makeAvatarSvg(
         '#22d3ee', '#155e75', '#fad4b4', '#1e293b',
         '<path d="M22 48 C22 18, 78 18, 78 48 Z" fill="#06b6d4" stroke="#ffffff" stroke-width="2.5"/><rect x="29" y="36" width="42" height="13" rx="6" fill="#0f172a" stroke="#facc15" stroke-width="1.8"/><ellipse cx="42" cy="40" rx="7" ry="2.2" fill="#7dd3fc" opacity="0.6"/>',
@@ -564,7 +564,7 @@ window.TCRich = window.TCRich || {};
       stockProfitBonus: 0.0,
       jailTurnsOverride: null,
       stepAdjustSkill: false,
-      voice: { gender: 'female', pitch: 0.98, rate: 1.01 },
+      voice: { gender: 'female', style: 'female_warm', pitch: 0.95, rate: 1.04, cue: 'gavelTap', label: '冷靜字正腔圓御姐' },
       avatar: makeAvatarSvg(
         '#818cf8', '#312e81', '#ffe7d4', '#1e1b4b',
         '<rect x="31" y="46" width="15" height="10" rx="3" fill="none" stroke="#facc15" stroke-width="2"/><rect x="54" y="46" width="15" height="10" rx="3" fill="none" stroke="#facc15" stroke-width="2"/><line x1="46" y1="51" x2="54" y2="51" stroke="#facc15" stroke-width="2"/>',
@@ -608,7 +608,7 @@ window.TCRich = window.TCRich || {};
       jailTurnsOverride: null,
       taxExempt: false,
       stepAdjustSkill: false,
-      voice: { gender: 'female', pitch: 1.07, rate: 1.02 },
+      voice: { gender: 'female', style: 'female_bright', pitch: 1.24, rate: 0.98, cue: 'bobaShake', label: '甜滋滋撒嬌千金嗓' },
       avatar: makeAvatarSvg(
         '#facc15', '#a16207', '#ffebd8', '#92400e',
         '<path d="M36 28 L42 18 L50 25 L58 18 L64 28 Z" fill="#fef08a" stroke="#d97706" stroke-width="1.5"/><circle cx="50" cy="24" r="3" fill="#ec4899"/>',

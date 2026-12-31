@@ -25,8 +25,8 @@ class AndroidBridge(
     private var tts: TextToSpeech? = null
     @Volatile private var ttsReady = false
     private var triedGoogleEngine = false
-    private var femaleVoice: Voice? = null
-    private var maleVoice: Voice? = null
+    private var femaleVoices: List<Voice> = emptyList()
+    private var maleVoices: List<Voice> = emptyList()
     private var defaultTwVoice: Voice? = null
     private val saveDir = File(context.filesDir, "tcrich_data").apply { mkdirs() }
 
@@ -133,7 +133,7 @@ class AndroidBridge(
             fun voiceScore(v: Voice): Int {
                 val n = v.name.lowercase(Locale.ROOT)
                 var score = v.quality
-                // Google Neural / High-quality Taiwanese Mandarin voices (ctc, cte = natural female; ctd, tpe = natural male)
+                // Google Neural / High-quality Taiwanese Mandarin voices (ctc, cte, tpd = female; ctd, tpe = male)
                 if (n.contains("network")) score += 180
                 if (n.contains("cmn-tw") || n.contains("zh-tw")) score += 120
                 if (n.contains("neural") || n.contains("wavenet") || n.contains("natural")) score += 220
@@ -142,22 +142,51 @@ class AndroidBridge(
                 return score
             }
 
+            // Extract speaker family key so we keep ONE best-quality version per distinct voice actor
+            // (e.g. "cmn-tw-x-ctc-network" and "cmn-tw-x-ctc-local" -> family "cmn-tw-x-ctc")
+            fun speakerFamily(v: Voice): String {
+                return v.name.lowercase(Locale.ROOT)
+                    .replace("-network", "")
+                    .replace("-local", "")
+                    .replace("_network", "")
+                    .replace("_local", "")
+            }
+
             val sorted = twVoices.sortedByDescending { voiceScore(it) }
-            defaultTwVoice = sorted.firstOrNull()
+            val distinctSpeakers = LinkedHashMap<String, Voice>()
+            for (v in sorted) {
+                val fam = speakerFamily(v)
+                if (!distinctSpeakers.containsKey(fam)) {
+                    distinctSpeakers[fam] = v
+                }
+            }
+            val uniqueList = distinctSpeakers.values.toList()
+            defaultTwVoice = uniqueList.firstOrNull() ?: sorted.firstOrNull()
 
-            // Identify best natural female & male zh-TW voices (Google cmn-tw-x-ctc/cte/tpd = female, ctd/tpe = male)
-            femaleVoice = sorted.firstOrNull { v ->
-                val n = v.name.lowercase(Locale.ROOT)
-                n.contains("ctc") || n.contains("cte") || n.contains("tpd") || n.contains("female") || n.contains("f0")
-            } ?: defaultTwVoice
+            fun isMaleName(name: String): Boolean {
+                val n = name.lowercase(Locale.ROOT)
+                return n.contains("ctd") || n.contains("tpe") || n.contains("male") ||
+                    n.contains("-m0") || n.contains("_m0") || n.contains("yunjhe") || n.contains("zhiwei")
+            }
 
-            maleVoice = sorted.firstOrNull { v ->
-                val n = v.name.lowercase(Locale.ROOT)
-                n.contains("ctd") || n.contains("tpe") || n.contains("male") || n.contains("m0")
-            } ?: sorted.firstOrNull { it.name != femaleVoice?.name } ?: defaultTwVoice
+            fun isFemaleName(name: String): Boolean {
+                val n = name.lowercase(Locale.ROOT)
+                return n.contains("ctc") || n.contains("cte") || n.contains("tpd") || n.contains("female") ||
+                    n.contains("-f0") || n.contains("_f0") || n.contains("hsiao") || n.contains("meijia")
+            }
+
+            val males = uniqueList.filter { isMaleName(it.name) }
+            val females = uniqueList.filter { isFemaleName(it.name) }
+            val others = uniqueList.filter { !isMaleName(it.name) && !isFemaleName(it.name) }
+
+            femaleVoices = (females + others).ifEmpty { listOfNotNull(defaultTwVoice) }
+            maleVoices = males
 
             defaultTwVoice?.let { engine.voice = it }
-            Log.i("TCRichTTS", "Selected zh-TW voices: default=${defaultTwVoice?.name}, female=${femaleVoice?.name}, male=${maleVoice?.name}")
+            Log.i(
+                "TCRichTTS",
+                "Discovered zh-TW speakers: female=${femaleVoices.map { it.name }}, male=${maleVoices.map { it.name }}"
+            )
         } catch (_: Exception) {
         }
     }
@@ -191,23 +220,40 @@ class AndroidBridge(
         if (clean.isBlank()) return false
         return try {
             val engine = tts ?: return false
-            val targetVoice = when (voiceStyle.lowercase(Locale.ROOT)) {
-                "male" -> maleVoice ?: defaultTwVoice
-                "child" -> femaleVoice ?: defaultTwVoice
-                else -> femaleVoice ?: defaultTwVoice
+            val style = voiceStyle.lowercase(Locale.ROOT).trim()
+            val wantsMale = style == "male" || style.startsWith("male_")
+            val hasTrueMale = maleVoices.isNotEmpty()
+
+            val targetVoice: Voice? = when (style) {
+                "male_deep" -> maleVoices.getOrNull(1) ?: maleVoices.firstOrNull() ?: defaultTwVoice
+                "male_young" -> maleVoices.firstOrNull() ?: defaultTwVoice
+                "male_energetic" -> maleVoices.getOrNull(if (maleVoices.size > 1) 0 else 0) ?: defaultTwVoice
+                "male" -> maleVoices.firstOrNull() ?: defaultTwVoice
+                "child" -> femaleVoices.getOrNull(1) ?: femaleVoices.firstOrNull() ?: defaultTwVoice
+                "female_bright" -> femaleVoices.getOrNull(1) ?: femaleVoices.firstOrNull() ?: defaultTwVoice
+                "female_mature" -> femaleVoices.getOrNull(2) ?: femaleVoices.lastOrNull() ?: defaultTwVoice
+                "female_elder" -> femaleVoices.getOrNull(2) ?: femaleVoices.firstOrNull() ?: defaultTwVoice
+                "female_warm" -> femaleVoices.firstOrNull() ?: defaultTwVoice
+                else -> femaleVoices.firstOrNull() ?: defaultTwVoice
             }
             if (targetVoice != null) {
                 engine.voice = targetVoice
             }
-            // Keep pitch & speech rate in natural human range so neural voice NEVER sounds robotic!
-            val naturalPitch = when (voiceStyle.lowercase(Locale.ROOT)) {
-                "child" -> pitch.coerceIn(1.04f, 1.14f)
-                "male" -> if (maleVoice != null && maleVoice != femaleVoice) pitch.coerceIn(0.95f, 1.05f) else pitch.coerceIn(0.88f, 0.96f)
-                else -> pitch.coerceIn(0.96f, 1.10f)
+
+            // Wide expressive pitch & speech rate so every character has an unmistakable vocal personality!
+            val expressivePitch = if (wantsMale && !hasTrueMale) {
+                // Device only has female zh-TW voices: shift pitch lower so male characters clearly sound masculine
+                (pitch * 0.78f).coerceIn(0.56f, 1.12f)
+            } else if (style == "child") {
+                pitch.coerceIn(1.18f, 1.62f)
+            } else if (wantsMale) {
+                pitch.coerceIn(0.62f, 1.44f)
+            } else {
+                pitch.coerceIn(0.72f, 1.56f)
             }
-            val naturalRate = rate.coerceIn(0.92f, 1.14f)
-            engine.setPitch(naturalPitch)
-            engine.setSpeechRate(naturalRate)
+            val expressiveRate = rate.coerceIn(0.76f, 1.36f)
+            engine.setPitch(expressivePitch)
+            engine.setSpeechRate(expressiveRate)
             val result = engine.speak(clean, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
             result == TextToSpeech.SUCCESS
         } catch (_: Exception) {
